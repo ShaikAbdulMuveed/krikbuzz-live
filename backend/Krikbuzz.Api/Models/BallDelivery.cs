@@ -1,0 +1,32 @@
+namespace Krikbuzz.Api.Models;
+
+public sealed class BallDelivery
+{
+    public string MatchId { get; set; } = string.Empty;
+
+    public int Seq { get; set; }
+
+    public int Innings { get; set; }
+
+    public int Over { get; set; }
+
+    public int BallInOver { get; set; }
+
+    public int DeliveryInOver { get; set; }
+
+    public int BatterRuns { get; set; }
+
+    public int Extras { get; set; }
+
+    public string? ExtraType { get; set; }
+
+    public bool Wicket { get; set; }
+
+    public bool LegalDelivery { get; set; }
+
+    public string? Commentary { get; set; }
+
+    public DateTimeOffset DeliveredAtUtc { get; set; }
+
+    public int TotalRuns => BatterRuns + Extras;
+}

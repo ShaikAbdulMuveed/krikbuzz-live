@@ -1,0 +1,101 @@
+using Krikbuzz.Api.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace Krikbuzz.Api.Data;
+
+public sealed class MatchDbContext(DbContextOptions<MatchDbContext> options) : DbContext(options)
+{
+    public DbSet<Match> Matches => Set<Match>();
+
+    public DbSet<BallDelivery> Balls => Set<BallDelivery>();
+
+    public DbSet<AppUser> Users => Set<AppUser>();
+
+    public DbSet<Prediction> Predictions => Set<Prediction>();
+
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+
+    public Task<Match?> LockMatchAsync(string matchId, CancellationToken cancellationToken) =>
+        Matches.FromSqlInterpolated(
+                $"SELECT * FROM \"Matches\" WHERE \"Id\" = {matchId} FOR UPDATE")
+            .SingleOrDefaultAsync(cancellationToken);
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AppUser>(entity =>
+        {
+            entity.HasKey(user => user.Id);
+            entity.Property(user => user.Email).HasMaxLength(320).IsRequired();
+            entity.Property(user => user.NormalizedEmail).HasMaxLength(320).IsRequired();
+            entity.Property(user => user.Name).HasMaxLength(100).IsRequired();
+            entity.Property(user => user.PasswordHash).HasMaxLength(500).IsRequired();
+            entity.Property(user => user.Role).HasMaxLength(24).IsRequired();
+            entity.HasIndex(user => user.NormalizedEmail).IsUnique();
+        });
+
+        modelBuilder.Entity<Match>(entity =>
+        {
+            entity.HasKey(match => match.Id);
+            entity.Property(match => match.Id).HasMaxLength(64);
+            entity.Property(match => match.HomeTeam).HasMaxLength(100).IsRequired();
+            entity.Property(match => match.AwayTeam).HasMaxLength(100).IsRequired();
+            entity.Property(match => match.Status).HasMaxLength(24).IsRequired();
+        });
+
+        modelBuilder.Entity<BallDelivery>(entity =>
+        {
+            entity.HasKey(ball => new { ball.MatchId, ball.Seq });
+            entity.HasOne<Match>()
+                .WithMany()
+                .HasForeignKey(ball => ball.MatchId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(ball => new { ball.MatchId, ball.Innings, ball.Over, ball.Seq });
+            entity.Property(ball => ball.ExtraType).HasMaxLength(24);
+            entity.Property(ball => ball.Commentary).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<Prediction>(entity =>
+        {
+            entity.HasKey(prediction => prediction.Id);
+            entity.Property(prediction => prediction.MatchId).HasMaxLength(64).IsRequired();
+            entity.Property(prediction => prediction.Bucket).HasMaxLength(8).IsRequired();
+            entity.HasOne<Match>()
+                .WithMany()
+                .HasForeignKey(prediction => prediction.MatchId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(prediction => prediction.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(prediction => new
+            {
+                prediction.MatchId,
+                prediction.UserId,
+                prediction.Innings,
+                prediction.Over
+            }).IsUnique();
+            entity.HasIndex(prediction => new
+            {
+                prediction.MatchId,
+                prediction.Innings,
+                prediction.Over
+            });
+        });
+
+        modelBuilder.Entity<ChatMessage>(entity =>
+        {
+            entity.HasKey(message => message.Id);
+            entity.Property(message => message.MatchId).HasMaxLength(64).IsRequired();
+            entity.Property(message => message.Text).HasMaxLength(1000).IsRequired();
+            entity.HasOne<Match>()
+                .WithMany()
+                .HasForeignKey(message => message.MatchId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(message => message.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(message => new { message.MatchId, message.CreatedAtUtc });
+        });
+    }
+}
