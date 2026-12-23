@@ -60,4 +60,28 @@ public sealed class MatchFactBuilderTests
         Assert.Equal("Ethan Clarke is the top scorer for Australia with 12 runs.", facts["topScorer"]);
         Assert.Contains("Australia have 12 runs", facts["score"]);
     }
+
+    [Fact]
+    public void BuildDescribesTheLastDeliveryAsAnOverAndBallNumber()
+    {
+        var match = new Match { HomeTeam = "India", AwayTeam = "Australia" };
+        var balls = new[]
+        {
+            new BallDelivery
+            {
+                Seq = 1,
+                Innings = 1,
+                Over = 18,
+                BallInOver = 2,
+                BatterRuns = 1,
+                LegalDelivery = true
+            }
+        };
+
+        var facts = MatchFactBuilder.Build(match, balls);
+
+        Assert.Equal(
+            "The last recorded delivery was innings 1, over 18, ball 2: 1 run.",
+            facts["lastBall"]);
+    }
 }

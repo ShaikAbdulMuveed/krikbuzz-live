@@ -62,6 +62,6 @@ public static class MatchFactBuilder
             : ball.TotalRuns == 0
                 ? "no runs"
                 : $"{ball.TotalRuns} run{(ball.TotalRuns == 1 ? string.Empty : "s")}";
-        return $"The last recorded delivery was innings {ball.Innings}, over {ball.Over}.{ball.BallInOver}: {outcome}.";
+        return $"The last recorded delivery was innings {ball.Innings}, over {ball.Over}, ball {ball.BallInOver}: {outcome}.";
     }
 }

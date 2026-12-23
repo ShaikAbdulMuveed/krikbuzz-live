@@ -644,10 +644,18 @@ function App() {
                   </div>
                   <div className="score-divider" />
                   <div className="score-meta">
-                    <div><span>Overs</span><strong>{match.scorecard.overs}</strong></div>
+                    <div><span>Overs (legal)</span><strong>{match.scorecard.overs}</strong></div>
                     <div><span>Run rate</span><strong>{match.scorecard.runRate.toFixed(2)}</strong></div>
-                    <div><span>Last ball</span><strong>{latestBall ? `${latestBall.over}.${latestBall.ball}` : '—'}</strong></div>
+                    <div>
+                      <span>Last delivery</span>
+                      <strong className="last-delivery-value">
+                        {latestBall ? `Over ${latestBall.over} · ball ${latestBall.ball}` : '—'}
+                      </strong>
+                    </div>
                   </div>
+                  <p className="score-format-note">
+                    Overs count legal balls; the last delivery shows its over and ball.
+                  </p>
                   <div className="innings-situation" aria-live="polite">
                     <strong>{formatInningsLabel(match.scorecard.innings)}</strong>
                     {match.situation.firstInningsScore !== null && (

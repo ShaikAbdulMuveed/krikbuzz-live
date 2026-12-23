@@ -339,6 +339,18 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+.score-meta .last-delivery-value {
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.score-format-note {
+  margin: 8px 0 0;
+  color: #91a995;
+  font-size: 9px;
+  line-height: 1.4;
+}
+
 .innings-situation {
   display: flex;
   flex-wrap: wrap;
