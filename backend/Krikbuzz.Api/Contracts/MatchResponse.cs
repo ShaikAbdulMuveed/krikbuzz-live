@@ -5,4 +5,5 @@ public sealed record MatchResponse(
     string HomeTeam,
     string AwayTeam,
     string Status,
+    int LastSeq,
     ScorecardResponse Scorecard);

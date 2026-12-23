@@ -1,0 +1,128 @@
+export const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5120')
+  .replace(/\/+$/, '')
+
+export const WS_BASE = API_BASE.replace(/^http/, 'ws')
+
+export interface Scorecard {
+  innings: number
+  runs: number
+  wickets: number
+  legalBalls: number
+  overs: string
+  runRate: number
+}
+
+export interface Match {
+  id: string
+  homeTeam: string
+  awayTeam: string
+  status: string
+  lastSeq: number
+  scorecard: Scorecard
+}
+
+export interface Ball {
+  seq: number
+  innings: number
+  over: number
+  ball: number
+  batterName: string
+  batterRuns: number
+  extras: number
+  totalRuns: number
+  extraType: string | null
+  wicket: boolean
+  legalDelivery: boolean
+  commentary: string | null
+  deliveredAtUtc: string
+}
+
+export interface BallEvent extends Ball {
+  type: 'ball'
+}
+
+export interface CommentaryEvent {
+  type: 'commentary'
+  seq: number
+  commentary: string
+}
+
+export interface ChatMessage {
+  id: string
+  userId: string
+  name: string
+  text: string
+  createdAtUtc: string
+}
+
+export interface ChatEvent extends ChatMessage {
+  type: 'chat'
+}
+
+export type MatchEvent = BallEvent | CommentaryEvent | ChatEvent
+
+export interface LeaderboardEntry {
+  rank: number
+  userId: string
+  name: string
+  points: number
+  predictions: number
+}
+
+export interface User {
+  id: string
+  email: string
+  name: string
+  role: 'fan' | 'admin'
+}
+
+export interface AuthResponse {
+  token: string
+  user: User
+}
+
+export interface PredictionResponse {
+  id: string
+  innings: number
+  over: number
+  bucket: string
+  actualRuns: number | null
+  pointsScored: number | null
+  createdAtUtc: string
+}
+
+export interface AskResponse {
+  answer: string
+}
+
+export async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  token?: string,
+): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (init.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
+  const response = await fetch(`${API_BASE}${path}`, { ...init, headers })
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`
+    try {
+      const body: unknown = await response.json()
+      if (body && typeof body === 'object') {
+        const problem = body as { detail?: unknown; title?: unknown }
+        if (typeof problem.detail === 'string') message = problem.detail
+        else if (typeof problem.title === 'string') message = problem.title
+      }
+    } catch {
+      message = `Request failed (${response.status})`
+    }
+    throw new Error(message)
+  }
+
+  return response.json() as Promise<T>
+}

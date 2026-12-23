@@ -1,121 +1,801 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import {
+  API_BASE,
+  WS_BASE,
+  apiRequest,
+  type AskResponse,
+  type AuthResponse,
+  type Ball,
+  type ChatMessage,
+  type LeaderboardEntry,
+  type Match,
+  type MatchEvent,
+  type PredictionResponse,
+  type Scorecard,
+} from './api'
 import './App.css'
 
+type LoadState = 'loading' | 'ready' | 'error'
+type ConnectionState = 'connecting' | 'connected' | 'reconnecting'
+type PredictionBucket = '0-5' | '6-10' | '11+'
+
+const predictionBuckets: PredictionBucket[] = ['0-5', '6-10', '11+']
+const recentBallLimit = 24
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isMatchEvent(value: unknown): value is MatchEvent {
+  if (!isObject(value)) return false
+
+  if (value.type === 'ball') {
+    return typeof value.seq === 'number'
+      && typeof value.innings === 'number'
+      && typeof value.over === 'number'
+      && typeof value.ball === 'number'
+      && typeof value.batterName === 'string'
+      && typeof value.batterRuns === 'number'
+      && typeof value.extras === 'number'
+      && typeof value.totalRuns === 'number'
+      && (value.extraType === null || typeof value.extraType === 'string')
+      && typeof value.wicket === 'boolean'
+      && typeof value.legalDelivery === 'boolean'
+      && (value.commentary === null || typeof value.commentary === 'string')
+      && typeof value.deliveredAtUtc === 'string'
+  }
+
+  if (value.type === 'commentary') {
+    return typeof value.seq === 'number' && typeof value.commentary === 'string'
+  }
+
+  if (value.type === 'chat') {
+    return typeof value.id === 'string'
+      && typeof value.userId === 'string'
+      && typeof value.name === 'string'
+      && typeof value.text === 'string'
+      && typeof value.createdAtUtc === 'string'
+  }
+
+  return false
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback
+}
+
+function addBallToScorecard(scorecard: Scorecard, ball: Ball): Scorecard {
+  const startingScore: Scorecard = ball.innings === scorecard.innings
+    ? scorecard
+    : {
+        innings: ball.innings,
+        runs: 0,
+        wickets: 0,
+        legalBalls: 0,
+        overs: '0.0',
+        runRate: 0,
+      }
+  const legalBalls = startingScore.legalBalls + (ball.legalDelivery ? 1 : 0)
+  const runs = startingScore.runs + ball.totalRuns
+
+  return {
+    innings: ball.innings,
+    runs,
+    wickets: startingScore.wickets + (ball.wicket ? 1 : 0),
+    legalBalls,
+    overs: `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`,
+    runRate: legalBalls === 0 ? 0 : Math.round((runs * 6 / legalBalls) * 100) / 100,
+  }
+}
+
+function mergeBall(current: Ball[], incoming: Ball): Ball[] {
+  const existingIndex = current.findIndex((ball) => ball.seq === incoming.seq)
+  const next = [...current]
+
+  if (existingIndex >= 0) {
+    next[existingIndex] = { ...next[existingIndex], ...incoming }
+  } else {
+    next.push(incoming)
+  }
+
+  return next.sort((left, right) => left.seq - right.seq).slice(-recentBallLimit)
+}
+
+function formatBallOutcome(ball: Ball): string {
+  if (ball.wicket) return 'Wicket'
+  if (ball.extraType === 'wide') return `Wide · ${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`
+  if (ball.extraType === 'noBall') return `No-ball · ${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`
+  if (ball.totalRuns === 0) return 'Dot ball'
+  return `${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`
+}
+
+function formatTime(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? ''
+    : new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date)
+}
+
 function App() {
-  const [count, setCount] = useState(0)
+  const [loadState, setLoadState] = useState<LoadState>('loading')
+  const [loadError, setLoadError] = useState('')
+  const [match, setMatch] = useState<Match | null>(null)
+  const [balls, setBalls] = useState<Ball[]>([])
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
+  const [leaderboardError, setLeaderboardError] = useState('')
+  const [connection, setConnection] = useState<ConnectionState>('connecting')
+  const [auth, setAuth] = useState<AuthResponse | null>(null)
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
+  const [authName, setAuthName] = useState('')
+  const [authEmail, setAuthEmail] = useState('')
+  const [authPassword, setAuthPassword] = useState('')
+  const [authBusy, setAuthBusy] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const [authMessage, setAuthMessage] = useState('')
+  const [bucket, setBucket] = useState<PredictionBucket>('0-5')
+  const [prediction, setPrediction] = useState<PredictionResponse | null>(null)
+  const [predictionBusy, setPredictionBusy] = useState(false)
+  const [predictionMessage, setPredictionMessage] = useState('')
+  const [predictionError, setPredictionError] = useState('')
+  const [question, setQuestion] = useState('')
+  const [answer, setAnswer] = useState('')
+  const [askBusy, setAskBusy] = useState(false)
+  const [askError, setAskError] = useState('')
+  const [chatText, setChatText] = useState('')
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
+  const [chatBusy, setChatBusy] = useState(false)
+  const [chatError, setChatError] = useState('')
+  const lastSeqRef = useRef(0)
+  const scoredSeqRef = useRef(0)
+  const pendingCommentariesRef = useRef(new Map<number, string>())
+
+  const matchId = match?.id
+  const latestBall = balls[balls.length - 1]
+  const isFan = auth?.user.role === 'fan'
+  const battingTeam = match
+    ? (match.scorecard.innings % 2 === 1 ? match.homeTeam : match.awayTeam)
+    : ''
+  const bowlingTeam = match
+    ? (match.scorecard.innings % 2 === 1 ? match.awayTeam : match.homeTeam)
+    : ''
+  const predictionTarget = useMemo(() => {
+    if (!latestBall) {
+      return { innings: match?.scorecard.innings ?? 1, over: 1 }
+    }
+
+    return latestBall.over >= 20
+      ? { innings: latestBall.innings + 1, over: 1 }
+      : { innings: latestBall.innings, over: latestBall.over + 1 }
+  }, [latestBall, match?.scorecard.innings])
+
+  useEffect(() => {
+    let active = true
+
+    async function loadMatchCentre() {
+      setLoadState('loading')
+      setLoadError('')
+      try {
+        const [matches, recent] = await Promise.all([
+          apiRequest<Match[]>('/api/matches'),
+          apiRequest<{ balls: Ball[] }>(`/api/matches/demo/balls/recent?limit=${recentBallLimit}`),
+        ])
+        const demoMatch = matches.find((item) => item.id === 'demo')
+        if (!demoMatch) {
+          throw new Error('The demo match is not available yet.')
+        }
+
+        const orderedBalls = [...recent.balls].sort((left, right) => left.seq - right.seq)
+        let scorecard = demoMatch.scorecard
+        let scoredSequence = demoMatch.lastSeq
+        for (const ball of orderedBalls) {
+          if (ball.seq > scoredSequence) {
+            scorecard = addBallToScorecard(scorecard, ball)
+            scoredSequence = ball.seq
+          }
+        }
+
+        if (!active) return
+        const latestSequence = Math.max(
+          demoMatch.lastSeq,
+          orderedBalls[orderedBalls.length - 1]?.seq ?? 0,
+        )
+        lastSeqRef.current = latestSequence
+        scoredSeqRef.current = scoredSequence
+        setBalls(orderedBalls)
+        setMatch({ ...demoMatch, lastSeq: latestSequence, scorecard })
+        setLoadState('ready')
+      } catch (error) {
+        if (!active) return
+        setLoadError(getErrorMessage(error, 'Could not load the live match.'))
+        setLoadState('error')
+      }
+    }
+
+    void loadMatchCentre()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!matchId) return
+    let active = true
+    let reconnectTimer: number | undefined
+    let socket: WebSocket | null = null
+
+    const connect = () => {
+      if (!active) return
+      setConnection(lastSeqRef.current === 0 ? 'connecting' : 'reconnecting')
+      const url = `${WS_BASE}/ws?matchId=${encodeURIComponent(matchId)}&since=${lastSeqRef.current}`
+      socket = new WebSocket(url)
+
+      socket.onopen = () => {
+        if (active) setConnection('connected')
+      }
+
+      socket.onmessage = (event: MessageEvent<string>) => {
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(event.data)
+        } catch {
+          return
+        }
+        if (!isMatchEvent(parsed)) return
+        const message = parsed
+
+        if (message.type === 'ball') {
+          lastSeqRef.current = Math.max(lastSeqRef.current, message.seq)
+          const commentary = pendingCommentariesRef.current.get(message.seq)
+          if (commentary) pendingCommentariesRef.current.delete(message.seq)
+          setBalls((current) => mergeBall(
+            current,
+            commentary ? { ...message, commentary } : message,
+          ))
+          if (message.seq > scoredSeqRef.current) {
+            scoredSeqRef.current = message.seq
+            setMatch((current) => current
+              ? {
+                  ...current,
+                  lastSeq: message.seq,
+                  scorecard: addBallToScorecard(current.scorecard, message),
+                }
+              : current)
+          }
+        } else if (message.type === 'commentary') {
+          setBalls((current) => {
+            if (!current.some((ball) => ball.seq === message.seq)) {
+              pendingCommentariesRef.current.set(message.seq, message.commentary)
+              return current
+            }
+            return current.map((ball) => ball.seq === message.seq
+              ? { ...ball, commentary: message.commentary }
+              : ball)
+          })
+        } else if (message.type === 'chat') {
+          setChatMessages((current) => current.some((item) => item.id === message.id)
+            ? current
+            : [...current, message].slice(-40))
+        }
+      }
+
+      socket.onerror = () => socket?.close()
+      socket.onclose = () => {
+        if (!active) return
+        setConnection('reconnecting')
+        reconnectTimer = window.setTimeout(connect, 2000)
+      }
+    }
+
+    connect()
+    return () => {
+      active = false
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer)
+      socket?.close()
+    }
+  }, [matchId])
+
+  useEffect(() => {
+    if (!matchId) return
+    let active = true
+
+    const refreshLeaderboard = async () => {
+      try {
+        const rows = await apiRequest<LeaderboardEntry[]>(
+          `/api/matches/${encodeURIComponent(matchId)}/leaderboard`,
+        )
+        if (active) {
+          setLeaderboard(rows)
+          setLeaderboardError('')
+        }
+      } catch (error) {
+        if (active) setLeaderboardError(getErrorMessage(error, 'Leaderboard is unavailable.'))
+      }
+    }
+
+    void refreshLeaderboard()
+    const interval = window.setInterval(() => void refreshLeaderboard(), 15000)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+    }
+  }, [matchId])
+
+  async function submitAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setAuthBusy(true)
+    setAuthError('')
+    setAuthMessage('')
+    try {
+      const response = await apiRequest<AuthResponse>(
+        `/api/auth/${authMode === 'signup' ? 'signup' : 'login'}`,
+        {
+          method: 'POST',
+          body: JSON.stringify(authMode === 'signup'
+            ? { email: authEmail, password: authPassword, name: authName }
+            : { email: authEmail, password: authPassword }),
+        },
+      )
+      setAuth(response)
+      setAuthPassword('')
+      setAuthMessage(`Welcome, ${response.user.name}.`)
+    } catch (error) {
+      setAuthError(getErrorMessage(error, 'Could not sign you in.'))
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  async function submitPrediction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!match || !auth || !isFan) return
+
+    setPredictionBusy(true)
+    setPredictionMessage('')
+    setPredictionError('')
+    try {
+      const response = await apiRequest<PredictionResponse>(
+        `/api/matches/${encodeURIComponent(match.id)}/predictions`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            innings: predictionTarget.innings,
+            over: predictionTarget.over,
+            bucket,
+          }),
+        },
+        auth.token,
+      )
+      setPrediction(response)
+      setPredictionMessage(`Your ${bucket} prediction is in for over ${response.over}.`)
+    } catch (error) {
+      setPredictionError(getErrorMessage(error, 'Could not submit your prediction.'))
+    } finally {
+      setPredictionBusy(false)
+    }
+  }
+
+  async function submitQuestion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!match || question.trim().length === 0) return
+
+    setAskBusy(true)
+    setAskError('')
+    setAnswer('')
+    try {
+      const response = await apiRequest<AskResponse>(
+        `/api/matches/${encodeURIComponent(match.id)}/ask`,
+        { method: 'POST', body: JSON.stringify({ question: question.trim() }) },
+      )
+      setAnswer(response.answer)
+    } catch (error) {
+      setAskError(getErrorMessage(error, 'Ask the match is unavailable.'))
+    } finally {
+      setAskBusy(false)
+    }
+  }
+
+  async function submitChat(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!match || !auth || !isFan || chatText.trim().length === 0) return
+
+    setChatBusy(true)
+    setChatError('')
+    try {
+      const response = await apiRequest<ChatMessage>(
+        `/api/matches/${encodeURIComponent(match.id)}/chat`,
+        { method: 'POST', body: JSON.stringify({ text: chatText.trim() }) },
+        auth.token,
+      )
+      setChatMessages((current) => current.some((item) => item.id === response.id)
+        ? current
+        : [...current, response].slice(-40))
+      setChatText('')
+    } catch (error) {
+      setChatError(getErrorMessage(error, 'Could not send your message.'))
+    } finally {
+      setChatBusy(false)
+    }
+  }
+
+  const recentBalls = [...balls].reverse().slice(0, 10)
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className="app-shell">
+      <header className="topbar">
+        <a className="brand" href="#top" aria-label="Krikbuzz Live home">
+          <span className="brand-mark" aria-hidden="true">K</span>
+          <span className="brand-name">krikbuzz<span>live</span></span>
+        </a>
+        <nav className="main-nav" aria-label="Main navigation">
+          <a href="#match">Match centre</a>
+          <a href="#predictions">Predictions</a>
+          <a href="#fan-zone">Fan zone</a>
+        </nav>
+        <a className="account-link" href="#account">
+          {auth ? <><span className="avatar">{auth.user.name.slice(0, 1).toUpperCase()}</span>{auth.user.name}</> : 'Sign in'}
+        </a>
+      </header>
 
-      <div className="ticks"></div>
+      <main id="top">
+        {loadState === 'loading' && (
+          <section className="state-card loading-card" aria-live="polite">
+            <span className="loading-dot" aria-hidden="true" />
+            <div>
+              <h1>Finding the live match</h1>
+              <p>Connecting to the Krikbuzz score centre…</p>
+            </div>
+          </section>
+        )}
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+        {loadState === 'error' && (
+          <section className="state-card error-card" role="alert">
+            <span className="state-icon" aria-hidden="true">!</span>
+            <div>
+              <h1>Match centre unavailable</h1>
+              <p>{loadError}</p>
+              <p className="muted-copy">Check that the API is running, then refresh this page.</p>
+              <button className="button button-primary" type="button" onClick={() => window.location.reload()}>
+                Try again
+              </button>
+            </div>
+          </section>
+        )}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+        {loadState === 'ready' && match && (
+          <>
+            <section className="match-hero" id="match" aria-labelledby="match-heading">
+              <div className="hero-glow hero-glow-one" aria-hidden="true" />
+              <div className="hero-glow hero-glow-two" aria-hidden="true" />
+              <div className="hero-topline">
+                <span className="live-tag"><span className="live-dot" /> LIVE</span>
+                <span className="match-label">KRIKBUZZ DEMO MATCH · {match.id.toUpperCase()}</span>
+                <span className={`connection-pill connection-${connection}`}>
+                  <span className="connection-dot" />
+                  {connection === 'connected' ? 'Live updates on' : connection === 'connecting' ? 'Connecting' : 'Reconnecting'}
+                </span>
+              </div>
+              <div className="hero-content">
+                <div className="match-title">
+                  <p className="eyebrow">THE MATCH CENTRE</p>
+                  <h1 id="match-heading">{match.homeTeam}<span> vs </span>{match.awayTeam}</h1>
+                  <p className="hero-subtitle">A ball-by-ball demo match, always in play.</p>
+                </div>
+                <div className="scoreboard" aria-live="polite" aria-atomic="true">
+                  <div className="score-team">
+                    <span className="team-badge">{battingTeam.slice(0, 2).toUpperCase()}</span>
+                    <div className="team-details">
+                      <span className="team-name">{battingTeam}</span>
+                      <span className="batting-label">Batting · innings {match.scorecard.innings}</span>
+                    </div>
+                    <strong className="main-score">{match.scorecard.runs}<span>/{match.scorecard.wickets}</span></strong>
+                  </div>
+                  <div className="score-divider" />
+                  <div className="score-meta">
+                    <div><span>Overs</span><strong>{match.scorecard.overs}</strong></div>
+                    <div><span>Run rate</span><strong>{match.scorecard.runRate.toFixed(2)}</strong></div>
+                    <div><span>Last ball</span><strong>{latestBall ? `${latestBall.over}.${latestBall.ball}` : '—'}</strong></div>
+                  </div>
+                </div>
+              </div>
+              <div className="hero-footer">
+                <span><span className="footer-label">AT THE CREASE</span>{latestBall?.batterName ?? 'Waiting for first delivery'}</span>
+                <span><span className="footer-label">BOWLING</span>{bowlingTeam}</span>
+                <span className="hero-footer-note">Every delivery is saved and replayable</span>
+              </div>
+            </section>
+
+            <div className="content-grid">
+              <div className="primary-column">
+                <section className="panel feed-panel" aria-labelledby="feed-heading">
+                  <div className="section-heading">
+                    <div>
+                      <p className="eyebrow">STRAIGHT FROM THE MIDDLE</p>
+                      <h2 id="feed-heading">Ball-by-ball</h2>
+                    </div>
+                    <span className="live-count"><span className="live-dot" /> LIVE FEED</span>
+                  </div>
+                  {latestBall && (
+                    <div className="latest-delivery">
+                      <div className={`latest-result ${latestBall.wicket ? 'result-wicket' : ''}`}>
+                        <span className="delivery-over">{latestBall.over}.{latestBall.ball}</span>
+                        <strong>{formatBallOutcome(latestBall)}</strong>
+                        <span className="delivery-batter">{latestBall.batterName}</span>
+                      </div>
+                      <p>{latestBall.commentary ?? 'The next delivery is on its way…'}</p>
+                    </div>
+                  )}
+                  <ol className="ball-list" aria-live="polite" aria-relevant="additions text">
+                    {recentBalls.map((ball) => (
+                      <li className="ball-row" key={ball.seq}>
+                        <span className="ball-sequence">{ball.over}.{ball.ball}</span>
+                        <span className={`ball-outcome ${ball.wicket ? 'outcome-wicket' : ''}`}>
+                          {ball.wicket ? 'W' : ball.totalRuns}
+                        </span>
+                        <div className="ball-description">
+                          <strong>{formatBallOutcome(ball)}</strong>
+                          <span>{ball.batterName}{ball.extraType ? ` · ${ball.extraType}` : ''}</span>
+                          {ball.commentary && <p>{ball.commentary}</p>}
+                        </div>
+                        <time dateTime={ball.deliveredAtUtc}>{formatTime(ball.deliveredAtUtc)}</time>
+                      </li>
+                    ))}
+                    {recentBalls.length === 0 && (
+                      <li className="empty-row">The first delivery will appear here.</li>
+                    )}
+                  </ol>
+                  <div className="feed-footer">
+                    <span>Showing the latest {recentBalls.length} deliveries</span>
+                    <span>Sequence #{match.lastSeq}</span>
+                  </div>
+                </section>
+
+                <section className="panel ask-panel" id="ask" aria-labelledby="ask-heading">
+                  <div className="ask-heading">
+                    <span className="ask-spark" aria-hidden="true">✦</span>
+                    <div>
+                      <p className="eyebrow">GROUNDED IN THIS MATCH</p>
+                      <h2 id="ask-heading">Ask the match</h2>
+                    </div>
+                    <span className="ai-tag">AI ASSISTANT</span>
+                  </div>
+                  <p className="panel-copy">Get an answer from the stored scorecard. If the match data can’t answer, we’ll say so.</p>
+                  <form className="ask-form" onSubmit={submitQuestion}>
+                    <label className="sr-only" htmlFor="match-question">Ask a question about this match</label>
+                    <input
+                      id="match-question"
+                      value={question}
+                      onChange={(event) => setQuestion(event.target.value)}
+                      maxLength={500}
+                      placeholder="Try “Who is the top scorer?”"
+                      required
+                    />
+                    <button className="button button-primary" type="submit" disabled={askBusy || question.trim().length === 0}>
+                      {askBusy ? 'Thinking…' : 'Ask'}
+                    </button>
+                  </form>
+                  {answer && <p className="answer-card" role="status">{answer}</p>}
+                  {askError && <p className="inline-error" role="alert">{askError}</p>}
+                </section>
+              </div>
+
+              <aside className="side-column" aria-label="Match interaction panels">
+                <section className="panel prediction-panel" id="predictions" aria-labelledby="prediction-heading">
+                  <div className="section-heading compact-heading">
+                    <div>
+                      <p className="eyebrow">CALL THE NEXT OVER</p>
+                      <h2 id="prediction-heading">Make a prediction</h2>
+                    </div>
+                    <span className="prediction-icon" aria-hidden="true">↗</span>
+                  </div>
+                  <p className="panel-copy">
+                    How many runs will come in innings {predictionTarget.innings}, over {predictionTarget.over}?
+                  </p>
+                  <form onSubmit={submitPrediction}>
+                    <fieldset className="bucket-options" disabled={!isFan || predictionBusy}>
+                      <legend className="sr-only">Choose a runs bucket</legend>
+                      {predictionBuckets.map((option) => (
+                        <button
+                          className={`bucket-button ${bucket === option ? 'bucket-selected' : ''}`}
+                          type="button"
+                          key={option}
+                          aria-pressed={bucket === option}
+                          onClick={() => setBucket(option)}
+                        >
+                          <strong>{option}</strong>
+                          <span>{option === '11+' ? 'big over' : 'runs'}</span>
+                        </button>
+                      ))}
+                    </fieldset>
+                    <button className="button button-primary button-full" type="submit" disabled={!isFan || predictionBusy}>
+                      {predictionBusy ? 'Submitting…' : 'Lock in prediction'}
+                    </button>
+                  </form>
+                  {!isFan && <p className="helper-copy">Sign in as a fan to make your call.</p>}
+                  {predictionMessage && <p className="success-copy" role="status">{predictionMessage}</p>}
+                  {predictionError && <p className="inline-error" role="alert">{predictionError}</p>}
+                  {prediction && (
+                    <div className="prediction-receipt">
+                      <span>Your latest call</span>
+                      <strong>{prediction.bucket} runs · innings {prediction.innings}, over {prediction.over}</strong>
+                      {prediction.pointsScored !== null && <span>{prediction.pointsScored} points earned</span>}
+                    </div>
+                  )}
+                  <p className="points-note">10 points for the right bucket · 3 for a neighbouring bucket</p>
+                </section>
+
+                <section className="panel leaderboard-panel" aria-labelledby="leaderboard-heading">
+                  <div className="section-heading compact-heading">
+                    <div>
+                      <p className="eyebrow">WHO KNOWS THEIR CRICKET?</p>
+                      <h2 id="leaderboard-heading">Fan leaderboard</h2>
+                    </div>
+                    <span className="leaderboard-icon" aria-hidden="true">#</span>
+                  </div>
+                  {leaderboardError && <p className="inline-error" role="alert">{leaderboardError}</p>}
+                  {leaderboard.length > 0 ? (
+                    <ol className="leaderboard-list">
+                      {leaderboard.slice(0, 5).map((entry) => (
+                        <li className={entry.userId === auth?.user.id ? 'leaderboard-self' : ''} key={entry.userId}>
+                          <span className="leader-rank">{String(entry.rank).padStart(2, '0')}</span>
+                          <span className="leader-avatar">{entry.name.slice(0, 1).toUpperCase()}</span>
+                          <span className="leader-name">{entry.name}{entry.userId === auth?.user.id && <small>YOU</small>}</span>
+                          <strong>{entry.points}<small> pts</small></strong>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <div className="empty-leaderboard">
+                      <span aria-hidden="true">✦</span>
+                      <p>No predictions yet. Make the first call.</p>
+                    </div>
+                  )}
+                  <p className="leaderboard-footnote">Updates automatically · points are scored when the over ends</p>
+                </section>
+
+                <section className="panel account-panel" id="account" aria-labelledby="account-heading">
+                  <div className="section-heading compact-heading">
+                    <div>
+                      <p className="eyebrow">YOUR FAN PROFILE</p>
+                      <h2 id="account-heading">{auth ? `Hey, ${auth.user.name.split(' ')[0]}` : 'Join the conversation'}</h2>
+                    </div>
+                    {auth && <span className="avatar account-avatar">{auth.user.name.slice(0, 1).toUpperCase()}</span>}
+                  </div>
+                  {auth ? (
+                    <div className="signed-in-state">
+                      <p>You’re signed in as <strong>{auth.user.email}</strong>.</p>
+                      <p className="role-pill">{auth.user.role === 'fan' ? 'FAN ACCOUNT' : 'ADMIN ACCOUNT'}</p>
+                      <button className="button button-quiet" type="button" onClick={() => {
+                        setAuth(null)
+                        setAuthMessage('')
+                        setPrediction(null)
+                      }}>
+                        Sign out
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="auth-tabs" role="group" aria-label="Account action">
+                        <button
+                          className={authMode === 'login' ? 'auth-tab active-tab' : 'auth-tab'}
+                          type="button"
+                          aria-pressed={authMode === 'login'}
+                          onClick={() => { setAuthMode('login'); setAuthError(''); setAuthMessage('') }}
+                        >
+                          Sign in
+                        </button>
+                        <button
+                          className={authMode === 'signup' ? 'auth-tab active-tab' : 'auth-tab'}
+                          type="button"
+                          aria-pressed={authMode === 'signup'}
+                          onClick={() => { setAuthMode('signup'); setAuthError(''); setAuthMessage('') }}
+                        >
+                          Create account
+                        </button>
+                      </div>
+                      <form className="auth-form" onSubmit={submitAuth}>
+                        {authMode === 'signup' && (
+                          <label>
+                            Display name
+                            <input
+                              value={authName}
+                              onChange={(event) => setAuthName(event.target.value)}
+                              autoComplete="name"
+                              maxLength={100}
+                              required
+                            />
+                          </label>
+                        )}
+                        <label>
+                          Email
+                          <input
+                            type="email"
+                            value={authEmail}
+                            onChange={(event) => setAuthEmail(event.target.value)}
+                            autoComplete="email"
+                            maxLength={320}
+                            required
+                          />
+                        </label>
+                        <label>
+                          Password
+                          <input
+                            type="password"
+                            value={authPassword}
+                            onChange={(event) => setAuthPassword(event.target.value)}
+                            autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                            minLength={authMode === 'signup' ? 8 : 1}
+                            maxLength={128}
+                            required
+                          />
+                        </label>
+                        <button className="button button-dark button-full" type="submit" disabled={authBusy}>
+                          {authBusy ? 'Please wait…' : authMode === 'signup' ? 'Create fan account' : 'Sign in'}
+                        </button>
+                      </form>
+                      {authError && <p className="inline-error" role="alert">{authError}</p>}
+                    </>
+                  )}
+                  {authMessage && <p className="success-copy" role="status">{authMessage}</p>}
+                  <p className="helper-copy">Fan accounts can predict and chat. Your role is enforced by the API.</p>
+                </section>
+
+                <section className="panel chat-panel" id="fan-zone" aria-labelledby="chat-heading">
+                  <div className="section-heading compact-heading">
+                    <div>
+                      <p className="eyebrow">THE STANDS ARE OPEN</p>
+                      <h2 id="chat-heading">Fan chat</h2>
+                    </div>
+                    <span className="chat-live">{connection === 'connected' ? '● LIVE' : '○ OFFLINE'}</span>
+                  </div>
+                  <div className="chat-stream" aria-live="polite" aria-label="Live fan messages">
+                    {chatMessages.length > 0 ? chatMessages.slice(-12).map((message) => (
+                      <article className="chat-message" key={message.id}>
+                        <span className="chat-avatar">{message.name.slice(0, 1).toUpperCase()}</span>
+                        <div>
+                          <div className="chat-meta"><strong>{message.name}</strong><time dateTime={message.createdAtUtc}>{formatTime(message.createdAtUtc)}</time></div>
+                          <p>{message.text}</p>
+                        </div>
+                      </article>
+                    )) : (
+                      <div className="chat-empty">
+                        <span aria-hidden="true">◌</span>
+                        <p>Messages from fans will appear here live.</p>
+                        <small>Keep it kind. Messages are moderated.</small>
+                      </div>
+                    )}
+                  </div>
+                  <form className="chat-form" onSubmit={submitChat}>
+                    <label className="sr-only" htmlFor="chat-message">Write a fan chat message</label>
+                    <input
+                      id="chat-message"
+                      value={chatText}
+                      onChange={(event) => setChatText(event.target.value)}
+                      maxLength={1000}
+                      placeholder={isFan ? 'Say something about the match…' : 'Sign in to join the chat'}
+                      disabled={!isFan || chatBusy}
+                    />
+                    <button className="send-button" type="submit" aria-label="Send message" disabled={!isFan || chatBusy || chatText.trim().length === 0}>
+                      ↑
+                    </button>
+                  </form>
+                  {!isFan && <p className="helper-copy">Sign in with a fan account to send a message.</p>}
+                  {chatError && <p className="inline-error" role="alert">{chatError}</p>}
+                  <p className="chat-limit">5 messages per 10 seconds · AI moderated</p>
+                </section>
+              </aside>
+            </div>
+          </>
+        )}
+      </main>
+      <footer className="site-footer">
+        <a className="brand footer-brand" href="#top">
+          <span className="brand-mark" aria-hidden="true">K</span>
+          <span className="brand-name">krikbuzz<span>live</span></span>
+        </a>
+        <span>Made for every ball. Demo match powered by the Krikbuzz simulator.</span>
+        <a href={`${API_BASE}/api/health`} target="_blank" rel="noreferrer">API status</a>
+      </footer>
+    </div>
   )
 }
 

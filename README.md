@@ -13,7 +13,7 @@ Krikbuzz Live is a mobile-first cricket match centre being built for the Round 2
 | Predictions, scoring, leaderboard | Implemented; prediction creation, duplicate rejection, and leaderboard verified locally; live scoring pending |
 | Chat persistence, rate limit, AI moderation | Implemented; rate limit and moderation behavior verified with a mock provider; real provider key required for deployment |
 | AI commentary and “Ask the match” | Implemented with grounded fact selection and asynchronous commentary; mock-provider integration verified; real provider key required for deployment |
-| Finished responsive product UI | Not implemented yet; frontend is currently the Vite starter |
+| Responsive match-centre UI | Implemented and connected to the API/WebSocket; local browser checks passed |
 | Redis, PWA, notifications | Not implemented |
 
 This is an in-progress project, not a production-ready deployment. Do not use real personal data or production credentials.
@@ -54,7 +54,7 @@ npm --prefix .\frontend ci
 npm --prefix .\frontend run dev
 ```
 
-The frontend is not yet connected to the API. `.env.example` lists deployment configuration keys; replace placeholders through your local secret store or deployment platform, and never commit a populated `.env` file.
+The frontend API base defaults to `http://localhost:5120`. For another API URL, copy `frontend\.env.example` to `frontend\.env` and set `VITE_API_BASE_URL`. Never commit credentials or populated environment files.
 
 ## API contract implemented so far
 
@@ -63,6 +63,7 @@ The frontend is not yet connected to the API. `.env.example` lists deployment co
 - `POST /api/auth/login`
 - `GET /api/matches`
 - `GET /api/matches/{id}/balls?since=<seq>`
+- `GET /api/matches/{id}/balls/recent?limit=<1-100>` (bounded history for the UI)
 - `GET /api/matches/{id}/leaderboard`
 - `POST /api/matches/{id}/predictions`
 - `POST /api/matches/{id}/chat`
@@ -82,6 +83,7 @@ The API test project covers scorecards, prediction scoring, fan-out, grounded qu
 
 - `dotnet test .\KrikbuzzLive.sln` — passed (31 tests).
 - Local API integration checks — passed for health, signup/login, fan/admin authorization, sequenced history, admin simulation, prediction creation/duplicate rejection, leaderboard, and WebSocket replay-before-live ordering.
+- Browser check — match centre loaded, the live sequence advanced over WebSocket, and the 375px mobile viewport had no horizontal overflow.
 - Chat checks — the configured 5-per-10-second limit returned HTTP 429 on the sixth request; without an AI provider key, moderation correctly fails closed with HTTP 503.
 - Local mock-provider integration — Ask returned the stored top-scorer fact; commentary arrived after the ball event; allowed chat was broadcast, abusive chat returned HTTP 422, and the sixth request returned HTTP 429. Without an AI key, Ask/moderation return HTTP 503 while live ball delivery continues.
 - `dotnet build .\KrikbuzzLive.sln` and `npm --prefix .\frontend run build` — passed.

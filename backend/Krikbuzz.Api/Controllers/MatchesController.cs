@@ -21,11 +21,12 @@ public sealed class MatchesController(MatchDbContext db, DemoMatchSimulator simu
 
         foreach (var match in matches)
         {
-            var currentInnings = await db.Balls.AsNoTracking()
+            var latestBall = await db.Balls.AsNoTracking()
                 .Where(ball => ball.MatchId == match.Id)
                 .OrderByDescending(ball => ball.Seq)
-                .Select(ball => (int?)ball.Innings)
-                .FirstOrDefaultAsync(cancellationToken) ?? 1;
+                .Select(ball => new { ball.Innings, ball.Seq })
+                .FirstOrDefaultAsync(cancellationToken);
+            var currentInnings = latestBall?.Innings ?? 1;
             var balls = await db.Balls.AsNoTracking()
                 .Where(ball => ball.MatchId == match.Id && ball.Innings == currentInnings)
                 .ToListAsync(cancellationToken);
@@ -35,6 +36,7 @@ public sealed class MatchesController(MatchDbContext db, DemoMatchSimulator simu
                 match.HomeTeam,
                 match.AwayTeam,
                 match.Status,
+                latestBall?.Seq ?? 0,
                 ScorecardResponse.From(balls)));
         }
 
@@ -70,6 +72,40 @@ public sealed class MatchesController(MatchDbContext db, DemoMatchSimulator simu
             .ToListAsync(cancellationToken);
 
         return Ok(new BallHistoryResponse(balls));
+    }
+
+    [HttpGet("{id}/balls/recent")]
+    public async Task<ActionResult<BallHistoryResponse>> GetRecentBalls(
+        string id,
+        [FromQuery] int limit = 24,
+        CancellationToken cancellationToken = default)
+    {
+        if (limit is < 1 or > 100)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Invalid ball limit",
+                Detail = "The limit must be between 1 and 100."
+            });
+        }
+
+        var exists = await db.Matches.AsNoTracking()
+            .AnyAsync(match => match.Id == id, cancellationToken);
+        if (!exists)
+        {
+            return NotFound();
+        }
+
+        var balls = await db.Balls.AsNoTracking()
+            .Where(ball => ball.MatchId == id)
+            .OrderByDescending(ball => ball.Seq)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+        return Ok(new BallHistoryResponse(
+            balls.OrderBy(ball => ball.Seq)
+                .Select(BallResponse.From)
+                .ToList()));
     }
 
     [Authorize(Roles = UserRoles.Admin)]

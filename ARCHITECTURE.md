@@ -14,7 +14,7 @@ flowchart LR
     CommentaryWorker["Background commentary worker"] -->|delivery facts only| LLM
 ```
 
-The frontend is scaffolded but not yet integrated with the API. The WebSocket hub and demo simulator currently run in one API process.
+The React + TypeScript frontend is connected to the API and native WebSocket feed. Its match page loads a bounded recent-ball window, initializes from the current scorecard, and applies new sequenced deliveries as they arrive. The WebSocket hub and demo simulator currently run in one API process.
 
 ## Data model
 
@@ -31,6 +31,8 @@ Migrations are checked into `backend/Krikbuzz.Api/Data/Migrations`.
 ## Realtime and replay
 
 The simulator writes a ball to PostgreSQL before publishing it to connected clients. A WebSocket subscription is registered before history is queried. The server sends persisted balls after the client’s `since` sequence, then drains queued live events and skips any ball whose sequence was already replayed. This closes the replay/live handoff race for a single API instance.
+
+The standard ball-history endpoint returns every ball after `since` for reconnect replay. The UI uses a separate bounded recent-history endpoint (`/api/matches/{id}/balls/recent?limit=...`) so its initial page load does not grow with the lifetime of the demo match.
 
 The in-process channel fan-out is intentionally simple for the first version. It does not provide cross-instance delivery; Redis pub/sub is still required to scale the WebSocket hub horizontally.
 
@@ -54,4 +56,4 @@ Chat uses a per-user sliding-window limit in the API process and requires the co
 - The simulator uses a two-second interval to stay within the three-second requirement.
 - The current realtime hub is single-instance; Redis pub/sub is a scale-out follow-up.
 - Moderation, commentary, and Q&A require configured provider models and an API key. Provider-backed behavior still needs live verification.
-- AI innings summaries, Redis scale-out, and the finished frontend remain follow-up work.
+- AI innings summaries and Redis scale-out remain follow-up work.
