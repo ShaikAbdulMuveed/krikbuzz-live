@@ -11,7 +11,22 @@ public sealed class BallFanoutTests
         var fanout = new BallFanout();
         using var demoSubscription = fanout.Subscribe("demo");
         using var otherSubscription = fanout.Subscribe("other");
-        var ball = new BallResponse(1, 1, 1, 1, "Arjun Mehta", 0, 0, 0, null, false, true, null, DateTimeOffset.UtcNow);
+        var ball = new BallResponse(
+            1,
+            1,
+            1,
+            1,
+            "Arjun Mehta",
+            0,
+            0,
+            0,
+            null,
+            false,
+            true,
+            null,
+            DateTimeOffset.UtcNow,
+            HomeTeam: "India",
+            AwayTeam: "Australia");
 
         fanout.Publish("demo", ball);
 

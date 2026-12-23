@@ -7,10 +7,10 @@ Krikbuzz Live is a mobile-first cricket match centre being built for the Round 2
 | Area | Status |
 |---|---|
 | API health, signup/login, JWT roles | Implemented; health, auth, and fan/admin authorization verified locally |
-| Persistent `demo` match and ball simulator | Implemented; 10-wicket/20-over innings, legal-ball extras, free hits, dismissal identity, current bowler figures, and a five-bowler/four-over allocation; simulated outcomes are fictional, not a complete Laws engine |
+| Persistent `demo` match and ball simulator | Implemented; complete two-innings T20 cycles, chase targets/results, projected totals and required run rate, rotating distinct international-team fixtures, plus legal-ball extras, free hits, and bowling figures; outcomes and rosters are fictional |
 | Scorecard and sequenced ball history | Implemented; ordering and `since` history verified locally |
 | WebSocket ball fan-out and reconnect replay | Implemented; replay-before-live ordering verified locally; 50-client timing test pending |
-| Predictions, scoring, leaderboard | Implemented; prediction creation, duplicate rejection, and leaderboard verified locally; live scoring pending |
+| Predictions, scoring, leaderboard | Implemented; one prediction per fan/over, locked at over start, scored after the over or innings ends, leaderboard exposed |
 | Chat persistence, rate limit, AI moderation | Implemented; rate limit and moderation behavior verified with a mock provider; real provider key required for deployment |
 | AI commentary and “Ask the match” | Implemented with grounded fact selection and asynchronous commentary; mock-provider integration verified; real provider key required for deployment |
 | Responsive match-centre UI | Implemented and connected to the API/WebSocket; local browser checks passed |
@@ -61,7 +61,7 @@ The frontend API base defaults to `http://localhost:5120`. For another API URL, 
 - `GET /api/health`
 - `POST /api/auth/signup`
 - `POST /api/auth/login`
-- `GET /api/matches` (current scorecard and derived bowling figures)
+- `GET /api/matches` (current scorecard, innings situation, chase target, projections, and bowling figures)
 - `GET /api/matches/{id}/balls?since=<seq>`
 - `GET /api/matches/{id}/balls/recent?limit=<1-100>` (bounded history for the UI)
 - `GET /api/matches/{id}/leaderboard`
@@ -81,7 +81,7 @@ The API test project covers scorecards, prediction scoring, fan-out, grounded qu
 
 ## Validation log
 
-- `dotnet test .\KrikbuzzLive.sln` — passed (53 tests), including innings limits, free-hit restrictions, extra runs, dismissal outcomes, bowler over allocation, and bowling figures.
+- `dotnet test .\KrikbuzzLive.sln` — passed (67 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, and bowling figures.
 - Local simulator timing check — two consecutive deliveries were persisted 2.79 seconds apart.
 - Local migration check — new bowler, dismissal, completed-run, and free-hit fields loaded from PostgreSQL successfully.
 - Local API integration checks — passed for health, signup/login, fan/admin authorization, sequenced history, admin simulation, prediction creation/duplicate rejection, leaderboard, and WebSocket replay-before-live ordering.
@@ -97,3 +97,5 @@ The API test project covers scorecards, prediction scoring, fan-out, grounded qu
 - The AI adapter supports moderation, grounded fact selection for Q&A, and asynchronous per-ball commentary. No provider key is committed; live AI behavior needs a configured key.
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for the current model, realtime flow, and design trade-offs.
+
+The demo follows the ICC's 20-over T20 format at a high level and uses live-score conventions such as showing the target, runs/balls remaining, and required rate. See [ICC formats](https://www.icc-cricket.com/about/cricket/game-formats/the-three-formats), [ICC playing conditions](https://www.icc-cricket.com/about/cricket/rules-and-regulations/playing-conditions), and the [Cricbuzz live scores example](https://www.cricbuzz.com/cricket-match/live-scores). This is a simulator, not a real-score feed or a full implementation of every playing condition.

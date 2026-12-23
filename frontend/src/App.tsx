@@ -34,6 +34,8 @@ function isMatchEvent(value: unknown): value is MatchEvent {
 
   if (value.type === 'ball') {
     return typeof value.seq === 'number'
+      && typeof value.homeTeam === 'string'
+      && typeof value.awayTeam === 'string'
       && typeof value.innings === 'number'
       && typeof value.over === 'number'
       && typeof value.ball === 'number'
@@ -93,6 +95,79 @@ function addBallToScorecard(scorecard: Scorecard, ball: Ball): Scorecard {
     legalBalls,
     overs: `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`,
     runRate: legalBalls === 0 ? 0 : Math.round((runs * 6 / legalBalls) * 100) / 100,
+  }
+}
+
+function getMatchSituation(
+  scorecard: Scorecard,
+  homeTeam: string,
+  awayTeam: string,
+  firstInningsScore: number | null,
+): Match['situation'] {
+  const inningsNumber = (scorecard.innings - 1) % 2 + 1
+  const firstScore = inningsNumber === 2 ? firstInningsScore : null
+  const target = firstScore === null ? null : firstScore + 1
+  const runsToWin = target === null ? null : Math.max(0, target - scorecard.runs)
+  const ballsRemaining = Math.max(0, legalBallsPerInnings - scorecard.legalBalls)
+  const requiredRunRate = target !== null && ballsRemaining > 0
+    ? Math.round(((runsToWin ?? 0) * 6 / ballsRemaining) * 100) / 100
+    : null
+  const projectedScore = scorecard.legalBalls > 0
+    ? Math.round(scorecard.runs * legalBallsPerInnings / scorecard.legalBalls)
+    : null
+  let result: string | null = null
+
+  if (target !== null
+    && (scorecard.wickets >= wicketsPerInnings
+      || scorecard.legalBalls >= legalBallsPerInnings
+      || scorecard.runs >= target)) {
+    if (scorecard.runs >= target) {
+      const wicketsRemaining = wicketsPerInnings - scorecard.wickets
+      result = wicketsRemaining > 0
+        ? `${awayTeam} won by ${wicketsRemaining} wickets`
+        : `${awayTeam} won the match`
+    } else if (scorecard.runs === target - 1) {
+      result = 'Match tied'
+    } else {
+      result = `${homeTeam} won by ${target - 1 - scorecard.runs} runs`
+    }
+  }
+
+  return {
+    inningsNumber,
+    firstInningsScore: firstScore,
+    target,
+    runsToWin,
+    ballsRemaining,
+    requiredRunRate: result === null ? requiredRunRate : null,
+    projectedScore: result === null ? projectedScore : null,
+    result,
+  }
+}
+
+function applyBallToMatch(match: Match, ball: Ball): Match {
+  const homeTeam = ball.homeTeam || match.homeTeam
+  const awayTeam = ball.awayTeam || match.awayTeam
+  const startsNewInnings = ball.innings !== match.scorecard.innings
+  const inningsNumber = (ball.innings - 1) % 2 + 1
+  const firstInningsScore = inningsNumber === 2
+    ? startsNewInnings
+      ? match.scorecard.runs
+      : match.situation.firstInningsScore
+    : null
+  const scorecard = addBallToScorecard(match.scorecard, ball)
+  const updated = {
+    ...match,
+    homeTeam,
+    awayTeam,
+    lastSeq: ball.seq,
+    scorecard,
+    situation: getMatchSituation(scorecard, homeTeam, awayTeam, firstInningsScore),
+  }
+
+  return {
+    ...updated,
+    ...addBallToBowlingFigures(match, ball),
   }
 }
 
@@ -178,6 +253,11 @@ function formatTime(value: string): string {
     : new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date)
 }
 
+function formatInningsLabel(innings: number): string {
+  const inningsNumber = (innings - 1) % 2 + 1
+  return `${inningsNumber === 1 ? '1st' : '2nd'} innings`
+}
+
 function App() {
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [loadError, setLoadError] = useState('')
@@ -227,6 +307,7 @@ function App() {
 
     const inningsComplete = (match?.scorecard.wickets ?? 0) >= wicketsPerInnings
       || (match?.scorecard.legalBalls ?? 0) >= legalBallsPerInnings
+      || Boolean(match?.situation.result)
     if (inningsComplete) {
       return { innings: latestBall.innings + 1, over: 1 }
     }
@@ -239,6 +320,7 @@ function App() {
     match?.scorecard.innings,
     match?.scorecard.legalBalls,
     match?.scorecard.wickets,
+    match?.situation.result,
   ])
 
   useEffect(() => {
@@ -258,11 +340,11 @@ function App() {
         }
 
         const orderedBalls = [...recent.balls].sort((left, right) => left.seq - right.seq)
-        let scorecard = demoMatch.scorecard
+        let loadedMatch = demoMatch
         let scoredSequence = demoMatch.lastSeq
         for (const ball of orderedBalls) {
           if (ball.seq > scoredSequence) {
-            scorecard = addBallToScorecard(scorecard, ball)
+            loadedMatch = applyBallToMatch(loadedMatch, ball)
             scoredSequence = ball.seq
           }
         }
@@ -275,7 +357,7 @@ function App() {
         lastSeqRef.current = latestSequence
         scoredSeqRef.current = scoredSequence
         setBalls(orderedBalls)
-        setMatch({ ...demoMatch, lastSeq: latestSequence, scorecard })
+        setMatch({ ...loadedMatch, lastSeq: latestSequence })
         setLoadState('ready')
       } catch (error) {
         if (!active) return
@@ -326,14 +408,7 @@ function App() {
           ))
           if (message.seq > scoredSeqRef.current) {
             scoredSeqRef.current = message.seq
-            setMatch((current) => current
-              ? {
-                  ...current,
-                  lastSeq: message.seq,
-                  scorecard: addBallToScorecard(current.scorecard, message),
-                  ...addBallToBowlingFigures(current, message),
-                }
-              : current)
+            setMatch((current) => current ? applyBallToMatch(current, message) : current)
           }
         } else if (message.type === 'commentary') {
           setBalls((current) => {
@@ -559,7 +634,9 @@ function App() {
                     <span className="team-badge">{battingTeam.slice(0, 2).toUpperCase()}</span>
                     <div className="team-details">
                       <span className="team-name">{battingTeam}</span>
-                      <span className="batting-label">Batting · innings {match.scorecard.innings}</span>
+                      <span className="batting-label">
+                        Batting · {formatInningsLabel(match.scorecard.innings)}
+                      </span>
                     </div>
                     <strong className="main-score">{match.scorecard.runs}<span>/{match.scorecard.wickets}</span></strong>
                   </div>
@@ -568,6 +645,25 @@ function App() {
                     <div><span>Overs</span><strong>{match.scorecard.overs}</strong></div>
                     <div><span>Run rate</span><strong>{match.scorecard.runRate.toFixed(2)}</strong></div>
                     <div><span>Last ball</span><strong>{latestBall ? `${latestBall.over}.${latestBall.ball}` : '—'}</strong></div>
+                  </div>
+                  <div className="innings-situation" aria-live="polite">
+                    <strong>{formatInningsLabel(match.scorecard.innings)}</strong>
+                    {match.situation.firstInningsScore !== null && (
+                      <span>1st innings: {match.situation.firstInningsScore}</span>
+                    )}
+                    {match.situation.target !== null && <span>Target: {match.situation.target}</span>}
+                    {match.situation.runsToWin !== null && match.situation.result === null && (
+                      <span>
+                        Need {match.situation.runsToWin} from {match.situation.ballsRemaining} balls
+                      </span>
+                    )}
+                    {match.situation.requiredRunRate !== null && (
+                      <span>Required RR: {match.situation.requiredRunRate.toFixed(2)}</span>
+                    )}
+                    {match.situation.projectedScore !== null && (
+                      <span>Projected: {match.situation.projectedScore}</span>
+                    )}
+                    {match.situation.result && <strong role="status">{match.situation.result}</strong>}
                   </div>
                 </div>
               </div>
@@ -682,7 +778,7 @@ function App() {
                   </div>
                   <p className="panel-copy">
                     {predictionTarget
-                      ? `How many runs will come in innings ${predictionTarget.innings}, over ${predictionTarget.over}?`
+                      ? `How many runs will come in ${formatInningsLabel(predictionTarget.innings)}, over ${predictionTarget.over}?`
                       : 'Predictions reopen when the next innings begins.'}
                   </p>
                   <form onSubmit={submitPrediction}>
@@ -711,7 +807,7 @@ function App() {
                   {prediction && (
                     <div className="prediction-receipt">
                       <span>Your latest call</span>
-                      <strong>{prediction.bucket} runs · innings {prediction.innings}, over {prediction.over}</strong>
+                      <strong>{prediction.bucket} runs · {formatInningsLabel(prediction.innings)}, over {prediction.over}</strong>
                       {prediction.pointsScored !== null && <span>{prediction.pointsScored} points earned</span>}
                     </div>
                   )}

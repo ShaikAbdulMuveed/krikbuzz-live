@@ -20,8 +20,8 @@ The React + TypeScript frontend is connected to the API and native WebSocket fee
 
 | Table | Purpose |
 |---|---|
-| `Matches` | Match identity, teams, and live status; the demo match has id `demo`. |
-| `Balls` | Persisted deliveries with a per-match increasing `Seq`, batter/non-striker/bowler identities, batter runs, extras, completed runs, dismissal details, free-hit state, legal-delivery flag, and commentary job state. |
+| `Matches` | Match identity, current fixture, and live status; the demo match has id `demo`. |
+| `Balls` | Persisted deliveries with a per-match increasing `Seq`, the fixture's team names, batter/non-striker/bowler identities, batter runs, extras, completed runs, dismissal details, free-hit state, legal-delivery flag, and commentary job state. |
 | `Users` | Normalized unique email, password hash, display name, and server-controlled role (`fan` or `admin`). |
 | `Predictions` | One prediction per match/user/innings/over; stores the outcome and points after scoring. |
 | `ChatMessages` | Accepted, moderated messages associated with a match and user. |
@@ -42,7 +42,7 @@ Ask-the-match sends only server-computed match facts to the model. The model sel
 
 ## Predictions and locking
 
-Prediction writes and simulator deliveries take a PostgreSQL row lock on the match record. A prediction can only target the next not-yet-started over. This serializes the prediction/start boundary, while a unique database index enforces one prediction per user and over. The simulator scores predictions after the sixth legal delivery, counting extras toward over runs.
+Prediction writes and simulator deliveries take a PostgreSQL row lock on the match record. A prediction can only target the next not-yet-started over. This serializes the prediction/start boundary, while a unique database index enforces one prediction per user and over. The simulator scores predictions after the sixth legal delivery or when an innings ends early, counting extras toward over runs.
 
 ## Authentication and moderation
 
@@ -54,7 +54,10 @@ Chat uses a per-user sliding-window limit in the API process and requires the co
 
 - PostgreSQL is the source of truth for users, deliveries, predictions, and chat.
 - The simulator uses a 2.8-second interval to stay within the three-second requirement while leaving a more natural pace than the original two-second interval.
-- Simulated T20 innings end at 10 wickets or 20 completed overs. Wides and no-balls are illegal deliveries, byes and leg-byes count as legal deliveries, extras contribute to team totals, and strike changes use completed runs. A no-ball grants a free hit; only a run-out can be generated on it. Five fictional bowlers rotate so no bowler exceeds four overs.
+- A simulated T20 match has two innings: the second side chases the first innings total plus one and can finish early on reaching that target; otherwise innings end at 10 wickets or 20 completed overs. Completed matches roll into the next fixture without resetting the globally increasing delivery sequence. Fixtures rotate through distinct national sides, with fictional generated rosters.
+- The match response and live UI show the current match/innings, first-innings total and target during a chase, runs and balls remaining, required run rate, and a current-run-rate projection. Team names are snapshotted on each delivery so the live fixture can rotate without rewriting history.
+- A tied chase is reported as a tie; Super Overs and competition-specific tie-breakers are not simulated.
+- Wides and no-balls are illegal deliveries, byes and leg-byes count as legal deliveries, extras contribute to team totals, and strike changes use completed runs. A no-ball grants a free hit; only a run-out can be generated on it. Five fictional bowlers rotate so no bowler exceeds four overs.
 - Current bowling figures are derived from persisted deliveries: byes/leg-byes are not charged to the bowler, wides/no-balls are, and run-outs are not credited as bowler wickets.
 - Outcomes and player names are generated for the demo, not sourced from real match data. This is not a complete Laws engine: it omits several rare dismissal/fielding cases and some wide/no-ball run-out details.
 - The current realtime hub is single-instance; Redis pub/sub is a scale-out follow-up.

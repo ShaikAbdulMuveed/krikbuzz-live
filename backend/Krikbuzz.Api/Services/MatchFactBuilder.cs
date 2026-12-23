@@ -15,7 +15,11 @@ public static class MatchFactBuilder
         var inningsBalls = orderedBalls
             .Where(ball => ball.Innings == currentInnings)
             .ToArray();
-        var team = currentInnings % 2 == 1 ? match.HomeTeam : match.AwayTeam;
+        var latestBall = orderedBalls.LastOrDefault();
+        var storedTeam = currentInnings % 2 == 1 ? latestBall?.HomeTeam : latestBall?.AwayTeam;
+        var team = string.IsNullOrWhiteSpace(storedTeam)
+            ? currentInnings % 2 == 1 ? match.HomeTeam : match.AwayTeam
+            : storedTeam;
         var scorecard = ScorecardResponse.From(inningsBalls);
         var runRate = scorecard.RunRate.ToString("0.00", CultureInfo.InvariantCulture);
 

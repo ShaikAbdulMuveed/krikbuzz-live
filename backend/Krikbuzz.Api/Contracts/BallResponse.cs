@@ -20,7 +20,9 @@ public sealed record BallResponse(
     int CompletedRuns = 0,
     string? DismissalType = null,
     string? DismissedBatterName = null,
-    bool IsFreeHit = false)
+    bool IsFreeHit = false,
+    string HomeTeam = "",
+    string AwayTeam = "")
 {
     public static BallResponse From(BallDelivery ball) => new(
         ball.Seq,
@@ -40,5 +42,7 @@ public sealed record BallResponse(
         ball.CompletedRuns,
         ball.DismissalType,
         ball.DismissedBatterName,
-        ball.IsFreeHit);
+        ball.IsFreeHit,
+        ball.HomeTeam,
+        ball.AwayTeam);
 }

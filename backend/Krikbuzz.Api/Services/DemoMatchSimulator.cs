@@ -12,16 +12,6 @@ public sealed class DemoMatchSimulator(
 {
     public const string MatchId = "demo";
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(2800);
-    private static readonly string[][] BattingLineups =
-    [
-        ["Arjun Mehta", "Rohan Verma", "Ishaan Kapoor", "Dev Patel", "Kunal Rao", "Nikhil Shah", "Aarav Joshi", "Kabir Singh", "Aditya Nair", "Vikram Das", "Sameer Khan"],
-        ["Ethan Clarke", "Noah Wilson", "Liam Cooper", "Oliver Hayes", "Jack Turner", "Mason Brooks", "Charlie Reed", "Henry Cole", "Leo Foster", "Max Bennett", "Lucas Ward"]
-    ];
-    private static readonly string[][] BowlingLineups =
-    [
-        ["Aarav Rao", "Kabir Mehta", "Nikhil Das", "Rohan Patel", "Dev Singh"],
-        ["Ethan Ward", "Mason Cole", "Noah Price", "Jack Brooks", "Liam Hayes"]
-    ];
     private readonly SemaphoreSlim _simulationLock = new(1, 1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -59,7 +49,25 @@ public sealed class DemoMatchSimulator(
                         && ball.Innings == previous.Innings
                         && ball.Wicket,
                     cancellationToken);
-            var state = GetNextDeliveryState(previous, wicketsFallen);
+            var previousInningsRuns = previous is null
+                ? 0
+                : await db.Balls.AsNoTracking()
+                    .Where(ball => ball.MatchId == MatchId && ball.Innings == previous.Innings)
+                    .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken);
+            int? previousTarget = previous is not null && previous.Innings % 2 == 0
+                ? await db.Balls.AsNoTracking()
+                    .Where(ball => ball.MatchId == MatchId && ball.Innings == previous.Innings - 1)
+                    .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken) + 1
+                : null;
+            var state = GetNextDeliveryState(previous, wicketsFallen, previousInningsRuns, previousTarget);
+            int? target = state.Innings % 2 == 0
+                ? await db.Balls.AsNoTracking()
+                    .Where(ball => ball.MatchId == MatchId && ball.Innings == state.Innings - 1)
+                    .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken) + 1
+                : null;
+            var fixture = DemoFixtureSchedule.ForInnings(state.Innings);
+            match.HomeTeam = fixture.Home.Name;
+            match.AwayTeam = fixture.Away.Name;
             var batters = await GetNextBattersAsync(db, previous, state.Innings, cancellationToken);
             var isFreeHit = previous is not null
                 && previous.Innings == state.Innings
@@ -71,7 +79,7 @@ public sealed class DemoMatchSimulator(
                 Random.Shared.Next(100),
                 Random.Shared.Next(100),
                 isFreeHit);
-            var bowlerName = GetBowlerName(state.Innings, state.Over);
+            var bowlerName = DemoFixtureSchedule.BowlerForOver(state.Innings, state.Over);
             var dismissedBatterName = outcome.Wicket
                 ? outcome.DismissalType == "runOut" && Random.Shared.Next(2) == 1
                     ? batters.NonStriker
@@ -81,6 +89,8 @@ public sealed class DemoMatchSimulator(
             {
                 MatchId = MatchId,
                 Seq = (previous?.Seq ?? 0) + 1,
+                HomeTeam = match.HomeTeam,
+                AwayTeam = match.AwayTeam,
                 Innings = state.Innings,
                 Over = state.Over,
                 BallInOver = state.LegalBallsCompleted + 1,
@@ -106,9 +116,14 @@ public sealed class DemoMatchSimulator(
                 : 0;
             var legalBallsAfterDelivery = (ball.Over - 1) * 6
                 + (ball.LegalDelivery ? ball.BallInOver : ball.BallInOver - 1);
+            var runsBeforeDelivery = state.Innings == previous?.Innings
+                ? previousInningsRuns
+                : 0;
             var inningsComplete = CricketInningsRules.IsComplete(
                 legalBallsAfterDelivery,
-                wicketsBeforeDelivery + (ball.Wicket ? 1 : 0));
+                wicketsBeforeDelivery + (ball.Wicket ? 1 : 0),
+                runsBeforeDelivery + ball.TotalRuns,
+                target);
 
             db.Balls.Add(ball);
             await db.SaveChangesAsync(cancellationToken);
@@ -142,7 +157,7 @@ public sealed class DemoMatchSimulator(
         int nextInnings,
         CancellationToken cancellationToken)
     {
-        var lineup = BattingLineups[(nextInnings - 1) % BattingLineups.Length];
+        var lineup = DemoFixtureSchedule.BattingLineupForInnings(nextInnings);
         if (previous is null || previous.Innings != nextInnings)
         {
             return (lineup[0], lineup[1]);
@@ -158,7 +173,7 @@ public sealed class DemoMatchSimulator(
                     && ball.Innings == previous.Innings
                     && ball.Wicket,
                 cancellationToken);
-            var incomingBatter = lineup[Math.Min(wicketsFallen + 1, lineup.Length - 1)];
+            var incomingBatter = lineup[Math.Min(wicketsFallen + 1, lineup.Count - 1)];
             if (previous.DismissedBatterName == previous.NonStrikerName)
             {
                 nonStriker = incomingBatter;
@@ -180,12 +195,6 @@ public sealed class DemoMatchSimulator(
         }
 
         return (striker, nonStriker);
-    }
-
-    private static string GetBowlerName(int innings, int over)
-    {
-        var bowlingLineup = innings % 2 == 1 ? BowlingLineups[1] : BowlingLineups[0];
-        return bowlingLineup[T20BowlingRules.BowlerIndexForOver(over)];
     }
 
     private static async Task ScorePredictionsForOverAsync(
@@ -218,7 +227,11 @@ public sealed class DemoMatchSimulator(
         }
     }
 
-    private static DeliveryState GetNextDeliveryState(BallDelivery? previous, int wicketsFallen)
+    private static DeliveryState GetNextDeliveryState(
+        BallDelivery? previous,
+        int wicketsFallen,
+        int inningsRuns,
+        int? target)
     {
         if (previous is null)
         {
@@ -229,7 +242,11 @@ public sealed class DemoMatchSimulator(
             ? previous.BallInOver
             : previous.BallInOver - 1;
         var legalBallsCompletedInInnings = (previous.Over - 1) * 6 + legalBallsCompletedInOver;
-        if (CricketInningsRules.IsComplete(legalBallsCompletedInInnings, wicketsFallen))
+        if (CricketInningsRules.IsComplete(
+            legalBallsCompletedInInnings,
+            wicketsFallen,
+            inningsRuns,
+            target))
         {
             return new DeliveryState(previous.Innings + 1, 1, 0, 0);
         }

@@ -12,6 +12,17 @@ export interface Scorecard {
   runRate: number
 }
 
+export interface MatchSituation {
+  inningsNumber: number
+  firstInningsScore: number | null
+  target: number | null
+  runsToWin: number | null
+  ballsRemaining: number
+  requiredRunRate: number | null
+  projectedScore: number | null
+  result: string | null
+}
+
 export interface BowlerFigures {
   name: string
   legalBalls: number
@@ -27,12 +38,15 @@ export interface Match {
   status: string
   lastSeq: number
   scorecard: Scorecard
+  situation: MatchSituation
   currentBowler: BowlerFigures | null
   bowlingFigures: BowlerFigures[]
 }
 
 export interface Ball {
   seq: number
+  homeTeam: string
+  awayTeam: string
   innings: number
   over: number
   ball: number

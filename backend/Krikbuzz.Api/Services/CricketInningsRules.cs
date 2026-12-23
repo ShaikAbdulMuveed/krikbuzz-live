@@ -9,5 +9,8 @@ public static class CricketInningsRules
     public static bool IsComplete(int legalBalls, int wickets) =>
         legalBalls >= LegalBallsPerInnings || wickets >= WicketsPerInnings;
 
+    public static bool IsComplete(int legalBalls, int wickets, int runs, int? target) =>
+        IsComplete(legalBalls, wickets) || target.HasValue && runs >= target.Value;
+
     public static bool CompletedRunsChangeStrike(int completedRuns) => completedRuns % 2 != 0;
 }

@@ -19,7 +19,9 @@ public sealed record BallSocketMessage(
     int CompletedRuns = 0,
     string? DismissalType = null,
     string? DismissedBatterName = null,
-    bool IsFreeHit = false)
+    bool IsFreeHit = false,
+    string HomeTeam = "",
+    string AwayTeam = "")
 {
     public static BallSocketMessage From(BallResponse ball) => new(
         "ball",
@@ -40,5 +42,7 @@ public sealed record BallSocketMessage(
         ball.CompletedRuns,
         ball.DismissalType,
         ball.DismissedBatterName,
-        ball.IsFreeHit);
+        ball.IsFreeHit,
+        ball.HomeTeam,
+        ball.AwayTeam);
 }

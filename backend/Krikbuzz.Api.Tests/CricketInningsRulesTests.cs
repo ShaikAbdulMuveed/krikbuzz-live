@@ -23,6 +23,20 @@ public sealed class CricketInningsRulesTests
     }
 
     [Theory]
+    [InlineData(120, 9, 100, 101, true)]
+    [InlineData(119, 9, 99, 101, false)]
+    [InlineData(119, 9, 101, 101, true)]
+    public void IsCompleteWhenAChaseTargetIsReachedOrTheInningsLimitIsReached(
+        int legalBalls,
+        int wickets,
+        int runs,
+        int target,
+        bool expected)
+    {
+        Assert.Equal(expected, CricketInningsRules.IsComplete(legalBalls, wickets, runs, target));
+    }
+
+    [Theory]
     [InlineData(0, false)]
     [InlineData(1, true)]
     [InlineData(2, false)]

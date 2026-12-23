@@ -28,9 +28,13 @@ public sealed class MatchesController(MatchDbContext db, DemoMatchSimulator simu
                 .FirstOrDefaultAsync(cancellationToken);
             var currentInnings = latestBall?.Innings ?? 1;
             var balls = await db.Balls.AsNoTracking()
-                .Where(ball => ball.MatchId == match.Id && ball.Innings == currentInnings)
+                .Where(ball =>
+                    ball.MatchId == match.Id
+                    && (ball.Innings == currentInnings
+                        || currentInnings % 2 == 0 && ball.Innings == currentInnings - 1))
                 .ToListAsync(cancellationToken);
-            var bowlingFigures = balls
+            var currentInningsBalls = balls.Where(ball => ball.Innings == currentInnings).ToArray();
+            var bowlingFigures = currentInningsBalls
                 .Where(ball => ball.BowlerName != "Unrecorded bowler")
                 .GroupBy(ball => ball.BowlerName)
                 .OrderBy(group => group.Key)
@@ -46,7 +50,11 @@ public sealed class MatchesController(MatchDbContext db, DemoMatchSimulator simu
                 match.AwayTeam,
                 match.Status,
                 latestBall?.Seq ?? 0,
-                ScorecardResponse.From(balls),
+                ScorecardResponse.From(currentInningsBalls),
+                MatchSituationResponse.From(
+                    match.HomeTeam,
+                    match.AwayTeam,
+                    balls),
                 currentBowler,
                 bowlingFigures));
         }

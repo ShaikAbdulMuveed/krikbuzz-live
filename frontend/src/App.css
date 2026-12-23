@@ -339,6 +339,29 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+.innings-situation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 15px;
+}
+
+.innings-situation span,
+.innings-situation strong {
+  padding: 6px 9px;
+  border: 1px solid rgb(224 242 225 / 13%);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 5%);
+  color: #dce8da;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.innings-situation > strong:first-child {
+  color: #b7d59f;
+}
+
 .hero-footer {
   display: flex;
   align-items: center;

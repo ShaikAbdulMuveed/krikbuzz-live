@@ -10,89 +10,60 @@ namespace Krikbuzz.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<string>(
-                name: "BowlerName",
-                table: "Balls",
-                type: "character varying(100)",
-                maxLength: 100,
-                nullable: false,
-                defaultValue: "Unrecorded bowler");
-
-            migrationBuilder.AddColumn<int>(
-                name: "CompletedRuns",
-                table: "Balls",
-                type: "integer",
-                nullable: false,
-                defaultValue: 0);
-
-            migrationBuilder.AddColumn<string>(
-                name: "DismissalType",
-                table: "Balls",
-                type: "character varying(24)",
-                maxLength: 24,
-                nullable: true);
-
-            migrationBuilder.AddColumn<string>(
-                name: "DismissedBatterName",
-                table: "Balls",
-                type: "character varying(100)",
-                maxLength: 100,
-                nullable: true);
-
-            migrationBuilder.AddColumn<bool>(
-                name: "IsFreeHit",
-                table: "Balls",
-                type: "boolean",
-                nullable: false,
-                defaultValue: false);
-
             migrationBuilder.Sql("""
-                UPDATE "Balls"
-                SET "CompletedRuns" = CASE
-                    WHEN "ExtraType" = 'wide' OR "BatterRuns" IN (4, 6) THEN 0
-                    ELSE "BatterRuns"
-                END;
+                DO $$
+                BEGIN
+                    IF to_regclass('public."Balls"') IS NOT NULL THEN
+                        ALTER TABLE "Balls"
+                            ADD COLUMN IF NOT EXISTS "BowlerName" character varying(100) NOT NULL DEFAULT 'Unrecorded bowler',
+                            ADD COLUMN IF NOT EXISTS "CompletedRuns" integer NOT NULL DEFAULT 0,
+                            ADD COLUMN IF NOT EXISTS "DismissalType" character varying(24),
+                            ADD COLUMN IF NOT EXISTS "DismissedBatterName" character varying(100),
+                            ADD COLUMN IF NOT EXISTS "IsFreeHit" boolean NOT NULL DEFAULT FALSE;
 
                 UPDATE "Balls"
-                SET "DismissedBatterName" = "BatterName"
-                WHERE "Wicket" = TRUE;
+                        SET "CompletedRuns" = CASE
+                            WHEN "ExtraType" = 'wide' OR "BatterRuns" IN (4, 6) THEN 0
+                            ELSE "BatterRuns"
+                        END
+                        WHERE "CompletedRuns" = 0;
 
-                UPDATE "Balls" AS current_ball
-                SET "IsFreeHit" = COALESCE((
-                    SELECT latest."ExtraType" = 'noBall'
-                    FROM "Balls" AS latest
-                    WHERE latest."MatchId" = current_ball."MatchId"
-                        AND latest."Innings" = current_ball."Innings"
-                        AND latest."Seq" < current_ball."Seq"
-                        AND (latest."ExtraType" = 'noBall' OR latest."LegalDelivery" = TRUE)
-                    ORDER BY latest."Seq" DESC
-                    LIMIT 1
-                ), FALSE);
+                        UPDATE "Balls"
+                        SET "DismissedBatterName" = "BatterName"
+                        WHERE "Wicket" = TRUE AND "DismissedBatterName" IS NULL;
+
+                        UPDATE "Balls" AS current_ball
+                        SET "IsFreeHit" = COALESCE((
+                            SELECT latest."ExtraType" = 'noBall'
+                            FROM "Balls" AS latest
+                            WHERE latest."MatchId" = current_ball."MatchId"
+                                AND latest."Innings" = current_ball."Innings"
+                                AND latest."Seq" < current_ball."Seq"
+                                AND (latest."ExtraType" = 'noBall' OR latest."LegalDelivery" = TRUE)
+                            ORDER BY latest."Seq" DESC
+                            LIMIT 1
+                        ), FALSE);
+                    END IF;
+                END $$;
                 """);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "BowlerName",
-                table: "Balls");
-
-            migrationBuilder.DropColumn(
-                name: "CompletedRuns",
-                table: "Balls");
-
-            migrationBuilder.DropColumn(
-                name: "DismissalType",
-                table: "Balls");
-
-            migrationBuilder.DropColumn(
-                name: "DismissedBatterName",
-                table: "Balls");
-
-            migrationBuilder.DropColumn(
-                name: "IsFreeHit",
-                table: "Balls");
+            migrationBuilder.Sql("""
+                DO $$
+                BEGIN
+                    IF to_regclass('public."Balls"') IS NOT NULL THEN
+                        ALTER TABLE "Balls"
+                            DROP COLUMN IF EXISTS "BowlerName",
+                            DROP COLUMN IF EXISTS "CompletedRuns",
+                            DROP COLUMN IF EXISTS "DismissalType",
+                            DROP COLUMN IF EXISTS "DismissedBatterName",
+                            DROP COLUMN IF EXISTS "IsFreeHit";
+                    END IF;
+                END $$;
+                """);
         }
     }
 }

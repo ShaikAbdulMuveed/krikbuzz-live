@@ -7,5 +7,6 @@ public sealed record MatchResponse(
     string Status,
     int LastSeq,
     ScorecardResponse Scorecard,
+    MatchSituationResponse Situation,
     BowlerFiguresResponse? CurrentBowler,
     IReadOnlyList<BowlerFiguresResponse> BowlingFigures);

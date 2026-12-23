@@ -72,6 +72,11 @@ namespace Krikbuzz.Api.Data.Migrations
                     b.Property<int>("Seq")
                         .HasColumnType("integer");
 
+                    b.Property<string>("AwayTeam")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<int>("BallInOver")
                         .HasColumnType("integer");
 
@@ -134,6 +139,11 @@ namespace Krikbuzz.Api.Data.Migrations
 
                     b.Property<int>("Extras")
                         .HasColumnType("integer");
+
+                    b.Property<string>("HomeTeam")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<int>("Innings")
                         .HasColumnType("integer");

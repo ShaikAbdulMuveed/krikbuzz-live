@@ -6,6 +6,10 @@ public sealed class BallDelivery
 
     public int Seq { get; set; }
 
+    public string HomeTeam { get; set; } = string.Empty;
+
+    public string AwayTeam { get; set; } = string.Empty;
+
     public int Innings { get; set; }
 
     public int Over { get; set; }

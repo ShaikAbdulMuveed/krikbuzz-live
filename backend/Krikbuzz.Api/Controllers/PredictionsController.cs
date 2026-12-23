@@ -127,12 +127,24 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
                 ball.MatchId == matchId
                 && ball.Innings == lastDelivery.Innings
                 && ball.Wicket, cancellationToken);
+        var inningsRuns = await db.Balls.AsNoTracking()
+            .Where(ball => ball.MatchId == matchId && ball.Innings == lastDelivery.Innings)
+            .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken);
+        int? target = lastDelivery.Innings % 2 == 0
+            ? await db.Balls.AsNoTracking()
+                .Where(ball => ball.MatchId == matchId && ball.Innings == lastDelivery.Innings - 1)
+                .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken) + 1
+            : null;
         var legalBallsCompletedInOver = lastDelivery.LegalDelivery
             ? lastDelivery.BallInOver
             : lastDelivery.BallInOver - 1;
         var legalBallsCompletedInInnings =
             (lastDelivery.Over - 1) * 6 + legalBallsCompletedInOver;
-        if (CricketInningsRules.IsComplete(legalBallsCompletedInInnings, wicketsFallen))
+        if (CricketInningsRules.IsComplete(
+            legalBallsCompletedInInnings,
+            wicketsFallen,
+            inningsRuns,
+            target))
         {
             return (lastDelivery.Innings + 1, 1);
         }
