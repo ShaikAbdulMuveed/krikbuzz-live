@@ -7,7 +7,7 @@ flowchart LR
     Browser["React + TypeScript client"] -->|HTTP + bearer JWT| API["ASP.NET Core 10 API"]
     Browser <-->|"/ws?matchId&since"| WS["WebSocket endpoint"]
     API --> DB["PostgreSQL"]
-    Simulator["2-second demo simulator"] -->|persist then publish| DB
+    Simulator["2.8-second T20 demo simulator"] -->|persist then publish| DB
     Simulator --> Fanout["In-process match fan-out"]
     Fanout --> WS
     API -->|moderation and grounded Q&A| LLM["Configured OpenAI-compatible provider"]
@@ -53,8 +53,9 @@ Chat uses a per-user sliding-window limit in the API process and requires the co
 ## Current trade-offs and follow-up
 
 - PostgreSQL is the source of truth for users, deliveries, predictions, and chat.
-- The simulator uses a two-second interval to stay within the three-second requirement.
-- Simulated innings end at 10 wickets or 20 completed overs. The simulator is intentionally a simplified demo and does not model every cricket law or dismissal/strike-change edge case.
+- The simulator uses a 2.8-second interval to stay within the three-second requirement while leaving a more natural pace than the original two-second interval.
+- Simulated T20 innings end at 10 wickets or 20 completed overs. Wides and no-balls do not count as legal balls; extras are included in totals, while strike rotation uses batter runs rather than the no-ball penalty. Outcome rates are weighted toward plausible T20 scoring.
+- The simulator is still a demo, not a complete Laws engine: it does not model dismissal types, bowler figures/limits, or every strike-change and extras edge case.
 - The current realtime hub is single-instance; Redis pub/sub is a scale-out follow-up.
 - Moderation, commentary, and Q&A require configured provider models and an API key. Provider-backed behavior still needs live verification.
 - AI innings summaries and Redis scale-out remain follow-up work.

@@ -21,4 +21,14 @@ public sealed class CricketInningsRulesTests
     {
         Assert.False(CricketInningsRules.IsComplete(legalBalls, wickets));
     }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public void OddBatterRunsChangeEndsButExtrasAloneDoNot(int batterRuns, bool expected)
+    {
+        Assert.Equal(expected, CricketInningsRules.RunsChangeStrike(batterRuns));
+    }
 }

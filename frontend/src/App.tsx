@@ -481,7 +481,7 @@ function App() {
               <div className="hero-glow hero-glow-two" aria-hidden="true" />
               <div className="hero-topline">
                 <span className="live-tag"><span className="live-dot" /> LIVE</span>
-                <span className="match-label">KRIKBUZZ DEMO MATCH · {match.id.toUpperCase()}</span>
+                <span className="match-label">KRIKBUZZ T20 DEMO · {match.id.toUpperCase()}</span>
                 <span className={`connection-pill connection-${connection}`}>
                   <span className="connection-dot" />
                   {connection === 'connected' ? 'Live updates on' : connection === 'connecting' ? 'Connecting' : 'Reconnecting'}
@@ -491,7 +491,7 @@ function App() {
                 <div className="match-title">
                   <p className="eyebrow">THE MATCH CENTRE</p>
                   <h1 id="match-heading">{match.homeTeam}<span> vs </span>{match.awayTeam}</h1>
-                  <p className="hero-subtitle">A ball-by-ball demo match, always in play.</p>
+                  <p className="hero-subtitle">A T20 demo match, live ball by ball.</p>
                 </div>
                 <div className="scoreboard" aria-live="polite" aria-atomic="true">
                   <div className="score-team">
@@ -807,7 +807,7 @@ function App() {
           <span className="brand-mark" aria-hidden="true">K</span>
           <span className="brand-name">krikbuzz<span>live</span></span>
         </a>
-        <span>Made for every ball. Demo match powered by the Krikbuzz simulator.</span>
+        <span>Made for every ball. T20 demo powered by the Krikbuzz simulator.</span>
         <a href={`${API_BASE}/api/health`} target="_blank" rel="noreferrer">API status</a>
       </footer>
     </div>

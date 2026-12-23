@@ -11,7 +11,7 @@ public sealed class DemoMatchSimulator(
     ILogger<DemoMatchSimulator> logger) : BackgroundService
 {
     public const string MatchId = "demo";
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(2800);
     private static readonly string[][] BattingLineups =
     [
         ["Arjun Mehta", "Rohan Verma", "Ishaan Kapoor", "Dev Patel", "Kunal Rao", "Nikhil Shah", "Aarav Joshi", "Kabir Singh", "Aditya Nair", "Vikram Das", "Sameer Khan"],
@@ -136,7 +136,7 @@ public sealed class DemoMatchSimulator(
             striker = lineup[Math.Min(wicketsFallen + 1, lineup.Length - 1)];
         }
 
-        if (previous.TotalRuns % 2 == 1)
+        if (CricketInningsRules.RunsChangeStrike(previous.BatterRuns))
         {
             (striker, nonStriker) = (nonStriker, striker);
         }
@@ -216,42 +216,42 @@ public sealed class DemoMatchSimulator(
     {
         var roll = Random.Shared.Next(100);
 
-        if (roll < 7)
+        if (roll < 6)
         {
             return new DeliveryOutcome(0, 0, null, true, true);
         }
 
-        if (roll < 13)
+        if (roll < 8)
         {
             return new DeliveryOutcome(0, 1, "wide", false, false);
         }
 
-        if (roll < 18)
+        if (roll < 9)
         {
             return new DeliveryOutcome(Random.Shared.Next(5), 1, "noBall", false, false);
         }
 
-        if (roll < 43)
+        if (roll < 40)
         {
             return new DeliveryOutcome(0, 0, null, false, true);
         }
 
-        if (roll < 67)
+        if (roll < 70)
         {
             return new DeliveryOutcome(1, 0, null, false, true);
         }
 
-        if (roll < 80)
+        if (roll < 83)
         {
             return new DeliveryOutcome(2, 0, null, false, true);
         }
 
-        if (roll < 84)
+        if (roll < 85)
         {
             return new DeliveryOutcome(3, 0, null, false, true);
         }
 
-        return roll < 94
+        return roll < 95
             ? new DeliveryOutcome(4, 0, null, false, true)
             : new DeliveryOutcome(6, 0, null, false, true);
     }
