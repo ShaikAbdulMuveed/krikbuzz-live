@@ -54,6 +54,7 @@ Chat uses a per-user sliding-window limit in the API process and requires the co
 
 - PostgreSQL is the source of truth for users, deliveries, predictions, and chat.
 - The simulator uses a two-second interval to stay within the three-second requirement.
+- Simulated innings end at 10 wickets or 20 completed overs. The simulator is intentionally a simplified demo and does not model every cricket law or dismissal/strike-change edge case.
 - The current realtime hub is single-instance; Redis pub/sub is a scale-out follow-up.
 - Moderation, commentary, and Q&A require configured provider models and an API key. Provider-backed behavior still needs live verification.
 - AI innings summaries and Redis scale-out remain follow-up work.

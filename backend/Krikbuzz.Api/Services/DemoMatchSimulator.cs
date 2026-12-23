@@ -12,7 +12,6 @@ public sealed class DemoMatchSimulator(
 {
     public const string MatchId = "demo";
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
-    private const int OversPerInnings = 20;
     private static readonly string[][] BattingLineups =
     [
         ["Arjun Mehta", "Rohan Verma", "Ishaan Kapoor", "Dev Patel", "Kunal Rao", "Nikhil Shah", "Aarav Joshi", "Kabir Singh", "Aditya Nair", "Vikram Das", "Sameer Khan"],
@@ -48,7 +47,14 @@ public sealed class DemoMatchSimulator(
                 .OrderByDescending(ball => ball.Seq)
                 .FirstOrDefaultAsync(cancellationToken);
 
-            var state = GetNextDeliveryState(previous);
+            var wicketsFallen = previous is null
+                ? 0
+                : await db.Balls.CountAsync(
+                    ball => ball.MatchId == MatchId
+                        && ball.Innings == previous.Innings
+                        && ball.Wicket,
+                    cancellationToken);
+            var state = GetNextDeliveryState(previous, wicketsFallen);
             var batters = await GetNextBattersAsync(db, previous, state.Innings, cancellationToken);
             var outcome = CreateOutcome();
             var ball = new BallDelivery
@@ -70,9 +76,18 @@ public sealed class DemoMatchSimulator(
                 DeliveredAtUtc = DateTimeOffset.UtcNow
             };
 
+            var wicketsBeforeDelivery = state.Innings == previous?.Innings
+                ? wicketsFallen
+                : 0;
+            var legalBallsAfterDelivery = (ball.Over - 1) * 6
+                + (ball.LegalDelivery ? ball.BallInOver : ball.BallInOver - 1);
+            var inningsComplete = CricketInningsRules.IsComplete(
+                legalBallsAfterDelivery,
+                wicketsBeforeDelivery + (ball.Wicket ? 1 : 0));
+
             db.Balls.Add(ball);
             await db.SaveChangesAsync(cancellationToken);
-            if (ball.LegalDelivery && ball.BallInOver == 6)
+            if ((ball.LegalDelivery && ball.BallInOver == 6) || inningsComplete)
             {
                 await ScorePredictionsForOverAsync(db, ball, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
@@ -164,33 +179,37 @@ public sealed class DemoMatchSimulator(
         }
     }
 
-    private static DeliveryState GetNextDeliveryState(BallDelivery? previous)
+    private static DeliveryState GetNextDeliveryState(BallDelivery? previous, int wicketsFallen)
     {
         if (previous is null)
         {
             return new DeliveryState(1, 1, 0, 0);
         }
 
-        var innings = previous.Innings;
-        var over = previous.Over;
-        var legalBallsCompleted = previous.LegalDelivery
+        var legalBallsCompletedInOver = previous.LegalDelivery
             ? previous.BallInOver
             : previous.BallInOver - 1;
-        var deliveriesInOver = previous.DeliveryInOver;
-
-        if (previous.LegalDelivery && legalBallsCompleted == 6)
+        var legalBallsCompletedInInnings = (previous.Over - 1) * 6 + legalBallsCompletedInOver;
+        if (CricketInningsRules.IsComplete(legalBallsCompletedInInnings, wicketsFallen))
         {
-            over++;
-            legalBallsCompleted = 0;
-            deliveriesInOver = 0;
-            if (over > OversPerInnings)
-            {
-                innings++;
-                over = 1;
-            }
+            return new DeliveryState(previous.Innings + 1, 1, 0, 0);
         }
 
-        return new DeliveryState(innings, over, legalBallsCompleted, deliveriesInOver);
+        var over = previous.Over;
+        var deliveriesInOver = previous.DeliveryInOver;
+
+        if (previous.LegalDelivery && legalBallsCompletedInOver == 6)
+        {
+            over++;
+            deliveriesInOver = 0;
+            legalBallsCompletedInOver = 0;
+        }
+
+        return new DeliveryState(
+            previous.Innings,
+            over,
+            legalBallsCompletedInOver,
+            deliveriesInOver);
     }
 
     private static DeliveryOutcome CreateOutcome()

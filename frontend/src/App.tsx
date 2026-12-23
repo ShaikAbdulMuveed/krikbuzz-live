@@ -21,6 +21,8 @@ type PredictionBucket = '0-5' | '6-10' | '11+'
 
 const predictionBuckets: PredictionBucket[] = ['0-5', '6-10', '11+']
 const recentBallLimit = 24
+const wicketsPerInnings = 10
+const legalBallsPerInnings = 120
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -158,15 +160,26 @@ function App() {
   const bowlingTeam = match
     ? (match.scorecard.innings % 2 === 1 ? match.awayTeam : match.homeTeam)
     : ''
-  const predictionTarget = useMemo(() => {
+  const predictionTarget = useMemo<{ innings: number; over: number } | null>(() => {
     if (!latestBall) {
       return { innings: match?.scorecard.innings ?? 1, over: 1 }
     }
 
+    const inningsComplete = (match?.scorecard.wickets ?? 0) >= wicketsPerInnings
+      || (match?.scorecard.legalBalls ?? 0) >= legalBallsPerInnings
+    if (inningsComplete) {
+      return { innings: latestBall.innings + 1, over: 1 }
+    }
+
     return latestBall.over >= 20
-      ? { innings: latestBall.innings + 1, over: 1 }
+      ? null
       : { innings: latestBall.innings, over: latestBall.over + 1 }
-  }, [latestBall, match?.scorecard.innings])
+  }, [
+    latestBall,
+    match?.scorecard.innings,
+    match?.scorecard.legalBalls,
+    match?.scorecard.wickets,
+  ])
 
   useEffect(() => {
     let active = true
@@ -347,7 +360,7 @@ function App() {
 
   async function submitPrediction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!match || !auth || !isFan) return
+    if (!match || !auth || !isFan || !predictionTarget) return
 
     setPredictionBusy(true)
     setPredictionMessage('')
@@ -588,10 +601,12 @@ function App() {
                     <span className="prediction-icon" aria-hidden="true">↗</span>
                   </div>
                   <p className="panel-copy">
-                    How many runs will come in innings {predictionTarget.innings}, over {predictionTarget.over}?
+                    {predictionTarget
+                      ? `How many runs will come in innings ${predictionTarget.innings}, over ${predictionTarget.over}?`
+                      : 'Predictions reopen when the next innings begins.'}
                   </p>
                   <form onSubmit={submitPrediction}>
-                    <fieldset className="bucket-options" disabled={!isFan || predictionBusy}>
+                    <fieldset className="bucket-options" disabled={!isFan || predictionBusy || !predictionTarget}>
                       <legend className="sr-only">Choose a runs bucket</legend>
                       {predictionBuckets.map((option) => (
                         <button
@@ -606,7 +621,7 @@ function App() {
                         </button>
                       ))}
                     </fieldset>
-                    <button className="button button-primary button-full" type="submit" disabled={!isFan || predictionBusy}>
+                    <button className="button button-primary button-full" type="submit" disabled={!isFan || predictionBusy || !predictionTarget}>
                       {predictionBusy ? 'Submitting…' : 'Lock in prediction'}
                     </button>
                   </form>

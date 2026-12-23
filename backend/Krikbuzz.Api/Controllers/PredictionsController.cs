@@ -43,12 +43,21 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
         }
 
         var nextOver = await GetNextPredictionOverAsync(matchId, cancellationToken);
-        if (request.Innings != nextOver.Innings || request.Over != nextOver.Over)
+        if (nextOver is null)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "Predictions are paused for the final over.",
+                Detail = "The next prediction opens when the next innings begins."
+            });
+        }
+
+        if (request.Innings != nextOver.Value.Innings || request.Over != nextOver.Value.Over)
         {
             return Conflict(new ProblemDetails
             {
                 Title = "Predictions are locked for that over.",
-                Detail = $"The next available prediction is for innings {nextOver.Innings}, over {nextOver.Over}."
+                Detail = $"The next available prediction is for innings {nextOver.Value.Innings}, over {nextOver.Value.Over}."
             });
         }
 
@@ -98,14 +107,14 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
             prediction.CreatedAtUtc));
     }
 
-    private async Task<(int Innings, int Over)> GetNextPredictionOverAsync(
+    private async Task<(int Innings, int Over)?> GetNextPredictionOverAsync(
         string matchId,
         CancellationToken cancellationToken)
     {
         var lastDelivery = await db.Balls.AsNoTracking()
             .Where(ball => ball.MatchId == matchId)
             .OrderByDescending(ball => ball.Seq)
-            .Select(ball => new { ball.Innings, ball.Over })
+            .Select(ball => new { ball.Innings, ball.Over, ball.BallInOver, ball.LegalDelivery })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (lastDelivery is null)
@@ -113,8 +122,26 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
             return (1, 1);
         }
 
-        return lastDelivery.Over >= 20
-            ? (lastDelivery.Innings + 1, 1)
-            : (lastDelivery.Innings, lastDelivery.Over + 1);
+        var wicketsFallen = await db.Balls.AsNoTracking()
+            .CountAsync(ball =>
+                ball.MatchId == matchId
+                && ball.Innings == lastDelivery.Innings
+                && ball.Wicket, cancellationToken);
+        var legalBallsCompletedInOver = lastDelivery.LegalDelivery
+            ? lastDelivery.BallInOver
+            : lastDelivery.BallInOver - 1;
+        var legalBallsCompletedInInnings =
+            (lastDelivery.Over - 1) * 6 + legalBallsCompletedInOver;
+        if (CricketInningsRules.IsComplete(legalBallsCompletedInInnings, wicketsFallen))
+        {
+            return (lastDelivery.Innings + 1, 1);
+        }
+
+        if (lastDelivery.Over >= CricketInningsRules.OversPerInnings)
+        {
+            return null;
+        }
+
+        return (lastDelivery.Innings, lastDelivery.Over + 1);
     }
 }
