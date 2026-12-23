@@ -1,0 +1,63 @@
+using Krikbuzz.Api.Models;
+using Krikbuzz.Api.Services;
+
+namespace Krikbuzz.Api.Tests;
+
+public sealed class MatchFactBuilderTests
+{
+    [Fact]
+    public void BuildUsesStoredRunsAndLegalBallsForCurrentInningsFacts()
+    {
+        var match = new Match { HomeTeam = "India", AwayTeam = "Australia" };
+        var balls = new[]
+        {
+            new BallDelivery
+            {
+                Seq = 1,
+                Innings = 1,
+                BatterName = "Arjun Mehta",
+                BatterRuns = 4,
+                LegalDelivery = true
+            },
+            new BallDelivery
+            {
+                Seq = 2,
+                Innings = 1,
+                BatterName = "Rohan Verma",
+                BatterRuns = 2,
+                LegalDelivery = true
+            },
+            new BallDelivery
+            {
+                Seq = 3,
+                Innings = 1,
+                BatterName = "Arjun Mehta",
+                BatterRuns = 0,
+                Extras = 1,
+                LegalDelivery = false
+            }
+        };
+
+        var facts = MatchFactBuilder.Build(match, balls);
+
+        Assert.Equal("India have 7 runs for 0 wickets after 0.2 overs (run rate 21.00).", facts["score"]);
+        Assert.Equal("Arjun Mehta is the top scorer for India with 4 runs.", facts["topScorer"]);
+        Assert.Equal("India's run rate is 21.00 runs per over.", facts["runRate"]);
+    }
+
+    [Fact]
+    public void BuildUsesOnlyTheLatestInningsForTopScorer()
+    {
+        var match = new Match { HomeTeam = "India", AwayTeam = "Australia" };
+        var balls = new[]
+        {
+            new BallDelivery { Seq = 1, Innings = 1, BatterName = "Arjun Mehta", BatterRuns = 80 },
+            new BallDelivery { Seq = 2, Innings = 2, BatterName = "Ethan Clarke", BatterRuns = 12 }
+        };
+
+        var facts = MatchFactBuilder.Build(match, balls);
+
+        Assert.Equal("Ethan Clarke is the top scorer for Australia with 12 runs.", facts["topScorer"]);
+        Assert.Contains("Australia have 12 runs", facts["score"]);
+    }
+}

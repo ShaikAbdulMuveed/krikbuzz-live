@@ -13,6 +13,11 @@ public sealed class DemoMatchSimulator(
     public const string MatchId = "demo";
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
     private const int OversPerInnings = 20;
+    private static readonly string[][] BattingLineups =
+    [
+        ["Arjun Mehta", "Rohan Verma", "Ishaan Kapoor", "Dev Patel", "Kunal Rao", "Nikhil Shah", "Aarav Joshi", "Kabir Singh", "Aditya Nair", "Vikram Das", "Sameer Khan"],
+        ["Ethan Clarke", "Noah Wilson", "Liam Cooper", "Oliver Hayes", "Jack Turner", "Mason Brooks", "Charlie Reed", "Henry Cole", "Leo Foster", "Max Bennett", "Lucas Ward"]
+    ];
     private readonly SemaphoreSlim _simulationLock = new(1, 1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -44,6 +49,7 @@ public sealed class DemoMatchSimulator(
                 .FirstOrDefaultAsync(cancellationToken);
 
             var state = GetNextDeliveryState(previous);
+            var batters = await GetNextBattersAsync(db, previous, state.Innings, cancellationToken);
             var outcome = CreateOutcome();
             var ball = new BallDelivery
             {
@@ -53,11 +59,14 @@ public sealed class DemoMatchSimulator(
                 Over = state.Over,
                 BallInOver = state.LegalBallsCompleted + 1,
                 DeliveryInOver = state.DeliveriesInOver + 1,
+                BatterName = batters.Striker,
+                NonStrikerName = batters.NonStriker,
                 BatterRuns = outcome.BatterRuns,
                 Extras = outcome.Extras,
                 ExtraType = outcome.ExtraType,
                 Wicket = outcome.Wicket,
                 LegalDelivery = outcome.LegalDelivery,
+                CommentaryStatus = BallCommentaryStatuses.Pending,
                 DeliveredAtUtc = DateTimeOffset.UtcNow
             };
 
@@ -85,6 +94,44 @@ public sealed class DemoMatchSimulator(
         {
             _simulationLock.Release();
         }
+    }
+
+    private static async Task<(string Striker, string NonStriker)> GetNextBattersAsync(
+        MatchDbContext db,
+        BallDelivery? previous,
+        int nextInnings,
+        CancellationToken cancellationToken)
+    {
+        var lineup = BattingLineups[(nextInnings - 1) % BattingLineups.Length];
+        if (previous is null || previous.Innings != nextInnings)
+        {
+            return (lineup[0], lineup[1]);
+        }
+
+        var striker = previous.BatterName;
+        var nonStriker = previous.NonStrikerName;
+
+        if (previous.Wicket)
+        {
+            var wicketsFallen = await db.Balls.CountAsync(
+                ball => ball.MatchId == previous.MatchId
+                    && ball.Innings == previous.Innings
+                    && ball.Wicket,
+                cancellationToken);
+            striker = lineup[Math.Min(wicketsFallen + 1, lineup.Length - 1)];
+        }
+
+        if (previous.TotalRuns % 2 == 1)
+        {
+            (striker, nonStriker) = (nonStriker, striker);
+        }
+
+        if (previous.LegalDelivery && previous.BallInOver == 6)
+        {
+            (striker, nonStriker) = (nonStriker, striker);
+        }
+
+        return (striker, nonStriker);
     }
 
     private static async Task ScorePredictionsForOverAsync(

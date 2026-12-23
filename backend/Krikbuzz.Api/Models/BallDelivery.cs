@@ -14,6 +14,10 @@ public sealed class BallDelivery
 
     public int DeliveryInOver { get; set; }
 
+    public string BatterName { get; set; } = "Arjun Mehta";
+
+    public string NonStrikerName { get; set; } = "Rohan Verma";
+
     public int BatterRuns { get; set; }
 
     public int Extras { get; set; }
@@ -26,7 +30,22 @@ public sealed class BallDelivery
 
     public string? Commentary { get; set; }
 
+    public string CommentaryStatus { get; set; } = BallCommentaryStatuses.Skipped;
+
+    public int CommentaryAttempts { get; set; }
+
+    public DateTimeOffset? CommentaryRetryAfterUtc { get; set; }
+
     public DateTimeOffset DeliveredAtUtc { get; set; }
 
     public int TotalRuns => BatterRuns + Extras;
+}
+
+public static class BallCommentaryStatuses
+{
+    public const string Pending = "pending";
+    public const string Processing = "processing";
+    public const string Completed = "completed";
+    public const string Failed = "failed";
+    public const string Skipped = "skipped";
 }

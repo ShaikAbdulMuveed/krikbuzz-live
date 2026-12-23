@@ -11,7 +11,7 @@ public sealed class BallFanoutTests
         var fanout = new BallFanout();
         using var demoSubscription = fanout.Subscribe("demo");
         using var otherSubscription = fanout.Subscribe("other");
-        var ball = new BallResponse(1, 1, 1, 1, 0, 0, 0, null, false, true, null, DateTimeOffset.UtcNow);
+        var ball = new BallResponse(1, 1, 1, 1, "Arjun Mehta", 0, 0, 0, null, false, true, null, DateTimeOffset.UtcNow);
 
         fanout.Publish("demo", ball);
 
@@ -19,5 +19,19 @@ public sealed class BallFanoutTests
         Assert.True(demoSubscription.Reader.TryRead(out var received));
         Assert.Equal(BallSocketMessage.From(ball), received);
         Assert.False(otherSubscription.Reader.TryRead(out _));
+    }
+
+    [Fact]
+    public async Task PublishCommentaryDeliversAnUpdateForTheBall()
+    {
+        var fanout = new BallFanout();
+        using var subscription = fanout.Subscribe("demo");
+        var commentary = new CommentarySocketMessage("commentary", 7, "A single from the delivery.");
+
+        fanout.PublishCommentary("demo", commentary);
+
+        Assert.True(await subscription.Reader.WaitToReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(1)));
+        Assert.True(subscription.Reader.TryRead(out var received));
+        Assert.Equal(commentary, received);
     }
 }

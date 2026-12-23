@@ -75,12 +75,34 @@ namespace Krikbuzz.Api.Data.Migrations
                     b.Property<int>("BallInOver")
                         .HasColumnType("integer");
 
+                    b.Property<string>("BatterName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasDefaultValue("Arjun Mehta");
+
                     b.Property<int>("BatterRuns")
                         .HasColumnType("integer");
 
                     b.Property<string>("Commentary")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<int>("CommentaryAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTimeOffset?>("CommentaryRetryAfterUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CommentaryStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("skipped");
 
                     b.Property<DateTimeOffset>("DeliveredAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -100,6 +122,13 @@ namespace Krikbuzz.Api.Data.Migrations
 
                     b.Property<bool>("LegalDelivery")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("NonStrikerName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasDefaultValue("Rohan Verma");
 
                     b.Property<int>("Over")
                         .HasColumnType("integer");

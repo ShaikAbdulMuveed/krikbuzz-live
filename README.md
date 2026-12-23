@@ -11,8 +11,8 @@ Krikbuzz Live is a mobile-first cricket match centre being built for the Round 2
 | Scorecard and sequenced ball history | Implemented; ordering and `since` history verified locally |
 | WebSocket ball fan-out and reconnect replay | Implemented; replay-before-live ordering verified locally; 50-client timing test pending |
 | Predictions, scoring, leaderboard | Implemented; prediction creation, duplicate rejection, and leaderboard verified locally; live scoring pending |
-| Chat persistence, rate limit, AI moderation | Implemented; rate limit and fail-closed behavior verified; provider key required to verify moderation and persistence |
-| AI commentary and “Ask the match” | Not implemented yet |
+| Chat persistence, rate limit, AI moderation | Implemented; rate limit and moderation behavior verified with a mock provider; real provider key required for deployment |
+| AI commentary and “Ask the match” | Implemented with grounded fact selection and asynchronous commentary; mock-provider integration verified; real provider key required for deployment |
 | Finished responsive product UI | Not implemented yet; frontend is currently the Vite starter |
 | Redis, PWA, notifications | Not implemented |
 
@@ -23,7 +23,7 @@ This is an in-progress project, not a production-ready deployment. Do not use re
 - .NET 10 SDK
 - Node.js 20.19+ and npm
 - PostgreSQL 18 (or a compatible supported PostgreSQL release)
-- An OpenAI-compatible chat-completions provider and API key for chat moderation
+- An OpenAI-compatible chat-completions provider and API key for moderation, commentary, and Ask the match
 
 ## Local setup
 
@@ -37,6 +37,8 @@ dotnet user-secrets set "BootstrapAdmin:Email" "<local-admin-email>" --project .
 dotnet user-secrets set "BootstrapAdmin:Password" "<strong-local-admin-password>" --project .\backend\Krikbuzz.Api
 dotnet user-secrets set "AI:ApiKey" "<provider-api-key>" --project .\backend\Krikbuzz.Api
 dotnet user-secrets set "AI:ModerationModel" "<provider-model-id>" --project .\backend\Krikbuzz.Api
+dotnet user-secrets set "AI:AskModel" "<provider-model-id>" --project .\backend\Krikbuzz.Api
+dotnet user-secrets set "AI:CommentaryModel" "<provider-model-id>" --project .\backend\Krikbuzz.Api
 ```
 
 The API applies EF Core migrations and seeds the `demo` match on startup. Start it with:
@@ -64,10 +66,11 @@ The frontend is not yet connected to the API. `.env.example` lists deployment co
 - `GET /api/matches/{id}/leaderboard`
 - `POST /api/matches/{id}/predictions`
 - `POST /api/matches/{id}/chat`
+- `POST /api/matches/{id}/ask`
 - `POST /api/matches/{id}/simulate` (admin role required)
 - WebSocket `/ws?matchId=<id>&since=<seq>`
 
-The API test project contains focused scorecard, prediction-scoring, and fan-out tests.
+The API test project covers scorecards, prediction scoring, fan-out, grounded question routing, commentary generation, and moderation decisions.
 
 ## Test logins
 
@@ -77,15 +80,16 @@ The API test project contains focused scorecard, prediction-scoring, and fan-out
 
 ## Validation log
 
-- `dotnet test .\KrikbuzzLive.sln` — passed (13 tests).
+- `dotnet test .\KrikbuzzLive.sln` — passed (31 tests).
 - Local API integration checks — passed for health, signup/login, fan/admin authorization, sequenced history, admin simulation, prediction creation/duplicate rejection, leaderboard, and WebSocket replay-before-live ordering.
 - Chat checks — the configured 5-per-10-second limit returned HTTP 429 on the sixth request; without an AI provider key, moderation correctly fails closed with HTTP 503.
+- Local mock-provider integration — Ask returned the stored top-scorer fact; commentary arrived after the ball event; allowed chat was broadcast, abusive chat returned HTTP 422, and the sixth request returned HTTP 429. Without an AI key, Ask/moderation return HTTP 503 while live ball delivery continues.
 - `dotnet build .\KrikbuzzLive.sln` and `npm --prefix .\frontend run build` — passed.
 
 ## AI usage log
 
 - Copilot assisted with project scaffolding and implementation.
 - The chat-moderation adapter uses an OpenAI-compatible chat-completions API configured through secrets. No provider key is committed.
-- Per-ball AI commentary and grounded match Q&A are not implemented yet.
+- The AI adapter supports moderation, grounded fact selection for Q&A, and asynchronous per-ball commentary. No provider key is committed; live AI behavior needs a configured key.
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for the current model, realtime flow, and design trade-offs.

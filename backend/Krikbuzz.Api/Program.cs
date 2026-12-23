@@ -35,7 +35,12 @@ builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 builder.Services.AddSingleton<DemoMatchSimulator>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<DemoMatchSimulator>());
-builder.Services.AddHttpClient<ChatModerator>(client => client.Timeout = TimeSpan.FromSeconds(8));
+builder.Services.AddHttpClient<IAiChatCompletionClient, OpenAiCompatibleChatCompletionClient>(
+    client => client.Timeout = TimeSpan.FromSeconds(8));
+builder.Services.AddScoped<ChatModerator>();
+builder.Services.AddScoped<AskMatchService>();
+builder.Services.AddScoped<AiCommentaryGenerator>();
+builder.Services.AddHostedService<BallCommentaryWorker>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;

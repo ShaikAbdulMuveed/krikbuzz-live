@@ -50,8 +50,14 @@ public sealed class MatchDbContext(DbContextOptions<MatchDbContext> options) : D
                 .HasForeignKey(ball => ball.MatchId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(ball => new { ball.MatchId, ball.Innings, ball.Over, ball.Seq });
+            entity.Property(ball => ball.BatterName).HasMaxLength(100).HasDefaultValue("Arjun Mehta");
+            entity.Property(ball => ball.NonStrikerName).HasMaxLength(100).HasDefaultValue("Rohan Verma");
             entity.Property(ball => ball.ExtraType).HasMaxLength(24);
             entity.Property(ball => ball.Commentary).HasMaxLength(500);
+            entity.Property(ball => ball.CommentaryStatus)
+                .HasMaxLength(16)
+                .HasDefaultValue(BallCommentaryStatuses.Skipped);
+            entity.Property(ball => ball.CommentaryAttempts).HasDefaultValue(0);
         });
 
         modelBuilder.Entity<Prediction>(entity =>
