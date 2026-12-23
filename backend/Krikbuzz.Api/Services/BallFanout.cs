@@ -34,9 +34,10 @@ public sealed class BallFanout
     public void Publish(
         string matchId,
         BallResponse ball,
-        OverSummaryResponse? lastCompletedOver = null)
+        OverSummaryResponse? lastCompletedOver = null,
+        LiveScorecardDetailsResponse? liveDetails = null)
     {
-        PublishMessage(matchId, BallSocketMessage.From(ball, lastCompletedOver));
+        PublishMessage(matchId, BallSocketMessage.From(ball, lastCompletedOver, liveDetails));
     }
 
     public void PublishChat(string matchId, ChatSocketMessage message)

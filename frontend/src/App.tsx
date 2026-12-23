@@ -9,6 +9,7 @@ import {
   type BowlerFigures,
   type ChatMessage,
   type LeaderboardEntry,
+  type LiveScorecardDetails,
   type Match,
   type MatchEvent,
   type OverSummary,
@@ -48,6 +49,25 @@ function isOverSummary(value: unknown): value is OverSummary {
       && (delivery.extraType === null || typeof delivery.extraType === 'string'))
 }
 
+function isLiveScorecardDetails(value: unknown): value is LiveScorecardDetails {
+  return isObject(value)
+    && Array.isArray(value.currentBatters)
+    && value.currentBatters.every((batter) => isObject(batter)
+      && typeof batter.name === 'string'
+      && typeof batter.runs === 'number'
+      && typeof batter.ballsFaced === 'number'
+      && typeof batter.fours === 'number'
+      && typeof batter.sixes === 'number'
+      && typeof batter.strikeRate === 'number'
+      && typeof batter.onStrike === 'boolean')
+    && (value.currentOver === null || isOverSummary(value.currentOver))
+    && (value.lastBoundary === null || isObject(value.lastBoundary)
+      && typeof value.lastBoundary.runs === 'number'
+      && typeof value.lastBoundary.over === 'number'
+      && typeof value.lastBoundary.ball === 'number'
+      && typeof value.lastBoundary.ballsAgo === 'number')
+}
+
 function isMatchEvent(value: unknown): value is MatchEvent {
   if (!isObject(value)) return false
 
@@ -74,6 +94,9 @@ function isMatchEvent(value: unknown): value is MatchEvent {
       && (value.lastCompletedOver === undefined
         || value.lastCompletedOver === null
         || isOverSummary(value.lastCompletedOver))
+      && (value.liveDetails === undefined
+        || value.liveDetails === null
+        || isLiveScorecardDetails(value.liveDetails))
       && typeof value.deliveredAtUtc === 'string'
   }
 
@@ -169,7 +192,11 @@ function getMatchSituation(
   }
 }
 
-function applyBallToMatch(match: Match, ball: Ball): Match {
+function applyBallToMatch(
+  match: Match,
+  ball: Ball,
+  liveDetails?: LiveScorecardDetails | null,
+): Match {
   const homeTeam = ball.homeTeam || match.homeTeam
   const awayTeam = ball.awayTeam || match.awayTeam
   const startsNewInnings = ball.innings !== match.scorecard.innings
@@ -188,6 +215,7 @@ function applyBallToMatch(match: Match, ball: Ball): Match {
     scorecard,
     situation: getMatchSituation(scorecard, homeTeam, awayTeam, firstInningsScore),
     lastCompletedOver: startsNewInnings ? null : match.lastCompletedOver,
+    liveDetails: liveDetails ?? match.liveDetails,
   }
 
   return {
@@ -271,6 +299,49 @@ function formatBallOutcome(ball: Ball): string {
   return `${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`
 }
 
+function getDeliveryMarkerLabel(delivery: OverSummary['deliveries'][number]): string {
+  if (delivery.wicket) return 'W'
+  if (delivery.extraType === 'wide') return `Wd${delivery.totalRuns ? `+${delivery.totalRuns}` : ''}`
+  if (delivery.extraType === 'noBall') return `Nb${delivery.totalRuns ? `+${delivery.totalRuns}` : ''}`
+  if (delivery.extraType === 'bye') return `B${delivery.totalRuns ? `+${delivery.totalRuns}` : ''}`
+  if (delivery.extraType === 'legBye') return `Lb${delivery.totalRuns ? `+${delivery.totalRuns}` : ''}`
+  return delivery.dotBall ? '•' : String(delivery.totalRuns)
+}
+
+function getDeliveryMarkerDescription(
+  delivery: OverSummary['deliveries'][number],
+  over: number,
+): string {
+  const runs = `${delivery.totalRuns} run${delivery.totalRuns === 1 ? '' : 's'}`
+  const result = delivery.wicket
+    ? `Wicket, ${runs}${delivery.dismissedBatterName ? `, ${delivery.dismissedBatterName} out` : ''}`
+    : delivery.extraType
+      ? `${delivery.extraType}, ${runs}`
+      : delivery.dotBall
+        ? 'Dot ball'
+        : runs
+  return `Over ${over}, ball ${delivery.ball}: ${result} by ${delivery.batterName}`
+}
+
+function getDeliveryMarkerClass(delivery: OverSummary['deliveries'][number]): string {
+  if (delivery.wicket) return 'score-ball-marker score-ball-wicket'
+  if (delivery.dotBall) return 'score-ball-marker score-ball-dot'
+  if (delivery.extraType) return 'score-ball-marker score-ball-extra'
+  if (delivery.totalRuns === 4 || delivery.totalRuns === 6) {
+    return 'score-ball-marker score-ball-boundary'
+  }
+  return 'score-ball-marker'
+}
+
+function getPlayerInitials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('')
+}
+
 function formatTime(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime())
@@ -324,6 +395,8 @@ function App() {
 
   const matchId = match?.id
   const latestBall = balls[balls.length - 1]
+  const currentOver = match?.liveDetails.currentOver ?? null
+  const lastCompletedOver = match?.lastCompletedOver ?? null
   const isFan = auth?.user.role === 'fan'
   const battingTeam = match
     ? (match.scorecard.innings % 2 === 1 ? match.homeTeam : match.awayTeam)
@@ -408,7 +481,7 @@ function App() {
           demoMatch.lastSeq,
           orderedBalls[orderedBalls.length - 1]?.seq ?? 0,
         )
-        lastSeqRef.current = latestSequence
+        lastSeqRef.current = demoMatch.lastSeq
         scoredSeqRef.current = scoredSequence
         setBalls(orderedBalls)
         setMatch({ ...loadedMatch, lastSeq: latestSequence })
@@ -462,14 +535,21 @@ function App() {
           ))
           if (message.seq > scoredSeqRef.current) {
             scoredSeqRef.current = message.seq
-            setMatch((current) => {
-              if (!current) return current
-              const updated = applyBallToMatch(current, message)
-              return message.lastCompletedOver
-                ? { ...updated, lastCompletedOver: message.lastCompletedOver }
-                : updated
-            })
           }
+          setMatch((current) => {
+            if (!current) return current
+
+            let updated = message.seq > current.lastSeq
+              ? applyBallToMatch(current, message, message.liveDetails)
+              : current
+            if (message.liveDetails) {
+              updated = { ...updated, liveDetails: message.liveDetails }
+            }
+            if (message.lastCompletedOver) {
+              updated = { ...updated, lastCompletedOver: message.lastCompletedOver }
+            }
+            return updated
+          })
         } else if (message.type === 'commentary') {
           setBalls((current) => {
             if (!current.some((ball) => ball.seq === message.seq)) {
@@ -689,7 +769,7 @@ function App() {
                   <h1 id="match-heading">{match.homeTeam}<span> vs </span>{match.awayTeam}</h1>
                   <p className="hero-subtitle">A T20 demo match, live ball by ball.</p>
                 </div>
-                <div className="scoreboard" ref={scorecardRef} aria-live="polite" aria-atomic="true">
+                <div className="scoreboard" ref={scorecardRef}>
                   <div className="score-team">
                     <span className="team-badge">{battingTeam.slice(0, 2).toUpperCase()}</span>
                     <div className="team-details">
@@ -698,22 +778,32 @@ function App() {
                         Batting · {formatInningsLabel(match.scorecard.innings)}
                       </span>
                     </div>
-                    <strong className="main-score">{match.scorecard.runs}<span>/{match.scorecard.wickets}</span></strong>
+                    <strong className="main-score" aria-live="polite" aria-atomic="true">
+                      {match.scorecard.runs}<span>/{match.scorecard.wickets}</span>
+                    </strong>
                   </div>
                   <div className="score-divider" />
                   <div className="score-meta">
-                    <div><span>Overs (legal)</span><strong>{match.scorecard.overs}</strong></div>
+                    <div><span>Overs</span><strong>{match.scorecard.overs}</strong></div>
                     <div><span>Run rate</span><strong>{match.scorecard.runRate.toFixed(2)}</strong></div>
                     <div>
-                      <span>Last delivery</span>
-                      <strong className="last-delivery-value">
-                        {latestBall ? `Over ${latestBall.over} · ball ${latestBall.ball}` : '—'}
+                      <span>Last boundary</span>
+                      <strong className="last-boundary-value">
+                        {match.liveDetails.lastBoundary ? (
+                          <>
+                            <span className="last-boundary-runs">
+                              {match.liveDetails.lastBoundary.runs}
+                            </span>
+                            <span>
+                              {match.liveDetails.lastBoundary.ballsAgo} ball{match.liveDetails.lastBoundary.ballsAgo === 1 ? '' : 's'} ago
+                            </span>
+                          </>
+                        ) : (
+                          <span>No boundary yet</span>
+                        )}
                       </strong>
                     </div>
                   </div>
-                  <p className="score-format-note">
-                    Overs count legal balls; the last delivery shows its over and ball.
-                  </p>
                   <div className="innings-situation" aria-live="polite">
                     <strong>{formatInningsLabel(match.scorecard.innings)}</strong>
                     {match.situation.firstInningsScore !== null && (
@@ -733,24 +823,147 @@ function App() {
                     )}
                     {match.situation.result && <strong role="status">{match.situation.result}</strong>}
                   </div>
+                  <div className="scorecard-live-details">
+                    <section className="scorecard-batters" aria-labelledby="scorecard-batters-heading">
+                      <h2 className="scorecard-section-label" id="scorecard-batters-heading">
+                        AT THE CREASE
+                      </h2>
+                      {match.liveDetails.currentBatters.length > 0 ? (
+                        <div className="batter-score-list">
+                          {match.liveDetails.currentBatters.map((batter) => (
+                            <article
+                              className={`batter-score-card ${batter.onStrike ? 'batter-on-strike' : ''}`}
+                              key={batter.name}
+                              aria-label={`${batter.name}, ${batter.runs} runs, ${batter.ballsFaced} balls faced, strike rate ${batter.strikeRate.toFixed(2)}${batter.onStrike ? ', on strike' : ''}`}
+                            >
+                              <div className="batter-card-heading">
+                                <span className="batter-avatar" aria-hidden="true">
+                                  {getPlayerInitials(batter.name)}
+                                </span>
+                                <span className="batter-player-name">{batter.name}</span>
+                                {batter.onStrike && <span className="striker-tag">STRIKING</span>}
+                              </div>
+                              <div className="batter-metric-row">
+                                <div className="batter-run-metric">
+                                  <strong>{batter.runs}</strong>
+                                  <span>RUNS</span>
+                                </div>
+                                <div className="batter-ball-metric">
+                                  <span className="batter-ball-icon" aria-hidden="true" />
+                                  <strong>{batter.ballsFaced}</strong>
+                                  <span>BALLS</span>
+                                </div>
+                                <div
+                                  className="batter-boundary-metrics"
+                                  aria-label={`${batter.fours} four${batter.fours === 1 ? '' : 's'} and ${batter.sixes} six${batter.sixes === 1 ? '' : 'es'}`}
+                                >
+                                  <span><b>4s</b>{batter.fours}</span>
+                                  <span><b>6s</b>{batter.sixes}</span>
+                                </div>
+                                <div className="batter-strike-rate">
+                                  <strong>{batter.strikeRate.toFixed(1)}</strong>
+                                  <span>SR</span>
+                                </div>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="scorecard-innings-ended">Innings complete</p>
+                      )}
+                    </section>
+
+                    <div className="scorecard-bowling">
+                      <section className="current-bowler-card" aria-label="Current bowler">
+                        <div className="current-bowler-heading">
+                          <span className="bowler-avatar" aria-hidden="true">
+                            {match.currentBowler ? getPlayerInitials(match.currentBowler.name) : 'B'}
+                          </span>
+                          <div>
+                            <span className="scorecard-section-label">CURRENT BOWLER</span>
+                            <strong>{match.currentBowler?.name ?? bowlingTeam}</strong>
+                          </div>
+                        </div>
+                        {match.currentBowler && (
+                          <div
+                            className="bowler-metric-row"
+                            aria-label={`${match.currentBowler.name}: ${match.currentBowler.overs} overs, ${match.currentBowler.runsConceded} run${match.currentBowler.runsConceded === 1 ? '' : 's'} conceded, ${match.currentBowler.wickets} wicket${match.currentBowler.wickets === 1 ? '' : 's'}`}
+                          >
+                            <div><strong>{match.currentBowler.overs}</strong><span>OVERS</span></div>
+                            <div><strong>{match.currentBowler.runsConceded}</strong><span>CONCEDED</span></div>
+                            <div><strong>{match.currentBowler.wickets}</strong><span>WICKETS</span></div>
+                          </div>
+                        )}
+                        {currentOver && (
+                          <div className="scorecard-over-block">
+                            <div className="scorecard-over-heading">
+                              <span>THIS OVER · {currentOver.over}</span>
+                              <strong>
+                                {currentOver.runs} runs
+                                {currentOver.wickets > 0
+                                  ? ` · ${currentOver.wickets} wicket${currentOver.wickets === 1 ? '' : 's'}`
+                                  : ''}
+                              </strong>
+                            </div>
+                            <ol
+                              className="scorecard-ball-markers"
+                              aria-label={`Current over ${currentOver.over} delivery results`}
+                            >
+                              {currentOver.deliveries.map((delivery, index) => (
+                                <li
+                                  className={getDeliveryMarkerClass(delivery)}
+                                  key={`${delivery.ball}-${index}`}
+                                  aria-label={getDeliveryMarkerDescription(
+                                    delivery,
+                                    currentOver.over,
+                                  )}
+                                  title={getDeliveryMarkerDescription(
+                                    delivery,
+                                    currentOver.over,
+                                  )}
+                                >
+                                  {getDeliveryMarkerLabel(delivery)}
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+                        )}
+                      </section>
+
+                      {lastCompletedOver && (
+                        <section className="last-over-card" aria-label="Latest completed over">
+                          <div className="scorecard-over-heading">
+                            <span>LAST OVER · {lastCompletedOver.over}</span>
+                            <strong>
+                              {lastCompletedOver.runs} runs · {lastCompletedOver.wickets} wicket{lastCompletedOver.wickets === 1 ? '' : 's'}
+                            </strong>
+                          </div>
+                          <ol
+                            className="scorecard-ball-markers"
+                            aria-label={`Last completed over ${lastCompletedOver.over} delivery results`}
+                          >
+                            {lastCompletedOver.deliveries.map((delivery, index) => (
+                              <li
+                                className={getDeliveryMarkerClass(delivery)}
+                                key={`${delivery.ball}-${index}`}
+                                aria-label={getDeliveryMarkerDescription(
+                                  delivery,
+                                  lastCompletedOver.over,
+                                )}
+                                title={getDeliveryMarkerDescription(
+                                  delivery,
+                                  lastCompletedOver.over,
+                                )}
+                              >
+                                {getDeliveryMarkerLabel(delivery)}
+                              </li>
+                            ))}
+                          </ol>
+                        </section>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div className="hero-footer">
-                <span><span className="footer-label">AT THE CREASE</span>{latestBall?.batterName ?? 'Waiting for first delivery'}</span>
-                <span>
-                  <span className="footer-label">BOWLING</span>
-                  {match.currentBowler
-                    ? (
-                        <span className="bowler-summary">
-                          {match.currentBowler.name}
-                          <small>
-                            {match.currentBowler.overs} ov · {match.currentBowler.runsConceded} runs · {match.currentBowler.wickets} wkts
-                          </small>
-                        </span>
-                      )
-                    : bowlingTeam}
-                </span>
-                <span className="hero-footer-note">Every delivery is saved and replayable</span>
               </div>
             </section>
 
@@ -837,51 +1050,6 @@ function App() {
               </section>
 
               <div className="primary-column">
-                <section className="panel over-summary-panel" aria-labelledby="over-summary-heading">
-                  <div className="over-summary-heading">
-                    <div>
-                      <p className="eyebrow">LATEST COMPLETED OVER</p>
-                      <h2 id="over-summary-heading">
-                        {match.lastCompletedOver
-                          ? `Over ${match.lastCompletedOver.over}`
-                          : 'Over summary'}
-                      </h2>
-                    </div>
-                    {match.lastCompletedOver && (
-                      <div className="over-summary-stats" aria-label="Over totals">
-                        <span><strong>{match.lastCompletedOver.runs}</strong> runs</span>
-                        <span><strong>{match.lastCompletedOver.wickets}</strong> wickets</span>
-                        <span><strong>{match.lastCompletedOver.dotBalls}</strong> dots</span>
-                      </div>
-                    )}
-                  </div>
-                  {match.lastCompletedOver ? (
-                    <ol className="over-delivery-list" aria-label={`Deliveries in over ${match.lastCompletedOver.over}`}>
-                      {match.lastCompletedOver.deliveries.map((delivery, index) => (
-                        <li className={delivery.wicket ? 'over-delivery over-delivery-wicket' : 'over-delivery'} key={`${delivery.ball}-${index}`}>
-                          <span className="over-delivery-number">{delivery.ball}</span>
-                          <span className="over-delivery-batter">{delivery.batterName}</span>
-                          <strong className={delivery.dotBall ? 'over-delivery-dot' : ''}>
-                            {delivery.wicket
-                              ? `W${delivery.totalRuns > 0 ? ` · ${delivery.totalRuns}` : ''}`
-                              : delivery.dotBall
-                                ? 'DOT'
-                                : delivery.totalRuns}
-                          </strong>
-                          {delivery.wicket && delivery.dismissedBatterName && (
-                            <small>{delivery.dismissedBatterName} out</small>
-                          )}
-                          {!delivery.wicket && delivery.extraType && (
-                            <small>{delivery.extraType}</small>
-                          )}
-                        </li>
-                      ))}
-                    </ol>
-                  ) : (
-                    <p className="panel-copy">The first over summary appears after six legal balls have been bowled.</p>
-                  )}
-                </section>
-
                 <section className="panel feed-panel" aria-labelledby="feed-heading">
                   <div className="section-heading">
                     <div>

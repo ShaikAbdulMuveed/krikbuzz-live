@@ -24,7 +24,6 @@ public sealed class MatchesController(MatchDbContext db, DemoMatchSimulator simu
             var latestBall = await db.Balls.AsNoTracking()
                 .Where(ball => ball.MatchId == match.Id)
                 .OrderByDescending(ball => ball.Seq)
-                .Select(ball => new { ball.Innings, ball.Seq, ball.BowlerName })
                 .FirstOrDefaultAsync(cancellationToken);
             var currentInnings = latestBall?.Innings ?? 1;
             var balls = await db.Balls.AsNoTracking()
@@ -34,6 +33,26 @@ public sealed class MatchesController(MatchDbContext db, DemoMatchSimulator simu
                         || currentInnings % 2 == 0 && ball.Innings == currentInnings - 1))
                 .ToListAsync(cancellationToken);
             var currentInningsBalls = balls.Where(ball => ball.Innings == currentInnings).ToArray();
+            var scorecard = ScorecardResponse.From(currentInningsBalls);
+            var situation = MatchSituationResponse.From(
+                match.HomeTeam,
+                match.AwayTeam,
+                balls);
+            var wicketsFallen = currentInningsBalls.Count(ball => ball.Wicket);
+            var nextBatters = DemoMatchSimulator.GetNextBatters(
+                latestBall,
+                currentInnings,
+                wicketsFallen);
+            var inningsComplete = CricketInningsRules.IsComplete(
+                scorecard.LegalBalls,
+                scorecard.Wickets,
+                scorecard.Runs,
+                situation.Target);
+            var liveDetails = LiveScorecardDetailsResponse.From(
+                currentInningsBalls,
+                nextBatters.Striker,
+                nextBatters.NonStriker,
+                inningsComplete);
             var bowlingFigures = currentInningsBalls
                 .Where(ball => ball.BowlerName != "Unrecorded bowler")
                 .GroupBy(ball => ball.BowlerName)
@@ -50,14 +69,12 @@ public sealed class MatchesController(MatchDbContext db, DemoMatchSimulator simu
                 match.AwayTeam,
                 match.Status,
                 latestBall?.Seq ?? 0,
-                ScorecardResponse.From(currentInningsBalls),
-                MatchSituationResponse.From(
-                    match.HomeTeam,
-                    match.AwayTeam,
-                    balls),
+                scorecard,
+                situation,
                 currentBowler,
                 bowlingFigures,
-                OverSummaryResponse.From(currentInningsBalls)));
+                OverSummaryResponse.From(currentInningsBalls),
+                liveDetails));
         }
 
         return Ok(responses);

@@ -10,4 +10,5 @@ public sealed record MatchResponse(
     MatchSituationResponse Situation,
     BowlerFiguresResponse? CurrentBowler,
     IReadOnlyList<BowlerFiguresResponse> BowlingFigures,
-    OverSummaryResponse? LastCompletedOver);
+    OverSummaryResponse? LastCompletedOver,
+    LiveScorecardDetailsResponse LiveDetails);

@@ -24,8 +24,24 @@ public sealed record OverSummaryResponse(
             return null;
         }
 
-        var deliveries = completedOver
+        return ForOver(completedOver, completedOver.Key.Innings, completedOver.Key.Over);
+    }
+
+    public static OverSummaryResponse? ForOver(
+        IEnumerable<BallDelivery> balls,
+        int innings,
+        int over)
+    {
+        var overBalls = balls
+            .Where(ball => ball.Innings == innings && ball.Over == over)
             .OrderBy(ball => ball.Seq)
+            .ToArray();
+        if (overBalls.Length == 0)
+        {
+            return null;
+        }
+
+        var deliveries = overBalls
             .Select(ball => new OverDeliverySummaryResponse(
                 ball.BallInOver,
                 ball.BatterName,
@@ -37,8 +53,8 @@ public sealed record OverSummaryResponse(
             .ToArray();
 
         return new OverSummaryResponse(
-            completedOver.Key.Innings,
-            completedOver.Key.Over,
+            innings,
+            over,
             deliveries.Sum(delivery => delivery.TotalRuns),
             deliveries.Count(delivery => delivery.Wicket),
             deliveries.Count(delivery => delivery.DotBall),

@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using Krikbuzz.Api.Contracts;
 using Krikbuzz.Api.Data;
+using Krikbuzz.Api.Models;
 using Krikbuzz.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -56,10 +57,14 @@ public sealed class WebSocketController(
                 .Where(ball => ball.MatchId == matchId && ball.Seq > since)
                 .OrderBy(ball => ball.Seq)
                 .ToListAsync(connectionToken);
+            var replayLiveDetails = replay.Count == 0
+                ? null
+                : await LoadLiveDetailsAsync(replay[^1], connectionToken);
 
             var lastSentSeq = since;
-            foreach (var ball in replay)
+            for (var index = 0; index < replay.Count; index++)
             {
+                var ball = replay[index];
                 var response = BallResponse.From(ball);
                 var lastCompletedOver = ball.LegalDelivery && ball.BallInOver == 6
                     ? OverSummaryResponse.From(await db.Balls.AsNoTracking()
@@ -71,7 +76,10 @@ public sealed class WebSocketController(
                     : null;
                 if (!await SendMessageAsync(
                     socket,
-                    BallSocketMessage.From(response, lastCompletedOver),
+                    BallSocketMessage.From(
+                        response,
+                        lastCompletedOver,
+                        index == replay.Count - 1 ? replayLiveDetails : null),
                     connectionToken))
                 {
                     return new EmptyResult();
@@ -127,6 +135,48 @@ public sealed class WebSocketController(
         }
 
         return new EmptyResult();
+    }
+
+    private async Task<LiveScorecardDetailsResponse> LoadLiveDetailsAsync(
+        BallDelivery latestBall,
+        CancellationToken cancellationToken)
+    {
+        var currentInningsBalls = await db.Balls.AsNoTracking()
+            .Where(ball =>
+                ball.MatchId == latestBall.MatchId
+                && ball.Innings == latestBall.Innings
+                && ball.Seq <= latestBall.Seq)
+            .OrderBy(ball => ball.Seq)
+            .ToListAsync(cancellationToken);
+        var runs = currentInningsBalls.Sum(ball => ball.TotalRuns);
+        var wickets = currentInningsBalls.Count(ball => ball.Wicket);
+        var legalBalls = currentInningsBalls.Count(ball => ball.LegalDelivery);
+        int? target = null;
+        if (latestBall.Innings % 2 == 0)
+        {
+            var previousInningsRuns = await db.Balls.AsNoTracking()
+                .Where(ball =>
+                    ball.MatchId == latestBall.MatchId
+                    && ball.Innings == latestBall.Innings - 1)
+                .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken);
+            target = previousInningsRuns + 1;
+        }
+
+        var inningsComplete = CricketInningsRules.IsComplete(
+            legalBalls,
+            wickets,
+            runs,
+            target);
+        var nextBatters = DemoMatchSimulator.GetNextBatters(
+            latestBall,
+            latestBall.Innings,
+            wickets);
+
+        return LiveScorecardDetailsResponse.From(
+            currentInningsBalls,
+            nextBatters.Striker,
+            nextBatters.NonStriker,
+            inningsComplete);
     }
 
     private async Task<bool> SendMessageAsync(

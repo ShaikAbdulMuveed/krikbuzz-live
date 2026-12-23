@@ -68,7 +68,7 @@ public sealed class DemoMatchSimulator(
             var fixture = DemoFixtureSchedule.ForInnings(state.Innings);
             match.HomeTeam = fixture.Home.Name;
             match.AwayTeam = fixture.Away.Name;
-            var batters = await GetNextBattersAsync(db, previous, state.Innings, cancellationToken);
+            var batters = GetNextBatters(previous, state.Innings, wicketsFallen);
             var isFreeHit = previous is not null
                 && previous.Innings == state.Innings
                 && T20FreeHitRules.IsNextDeliveryFreeHit(
@@ -133,18 +133,26 @@ public sealed class DemoMatchSimulator(
                 await db.SaveChangesAsync(cancellationToken);
             }
 
+            var currentInningsBalls = await db.Balls.AsNoTracking()
+                .Where(delivery =>
+                    delivery.MatchId == ball.MatchId
+                    && delivery.Innings == ball.Innings)
+                .OrderBy(delivery => delivery.Seq)
+                .ToListAsync(cancellationToken);
             var lastCompletedOver = ball.LegalDelivery && ball.BallInOver == 6
-                ? OverSummaryResponse.From(await db.Balls.AsNoTracking()
-                    .Where(delivery =>
-                        delivery.MatchId == ball.MatchId
-                        && delivery.Innings == ball.Innings
-                        && delivery.Over == ball.Over)
-                    .ToListAsync(cancellationToken))
+                ? OverSummaryResponse.From(currentInningsBalls)
                 : null;
+            var wicketsAfterDelivery = currentInningsBalls.Count(delivery => delivery.Wicket);
+            var nextBatters = GetNextBatters(ball, ball.Innings, wicketsAfterDelivery);
+            var liveDetails = LiveScorecardDetailsResponse.From(
+                currentInningsBalls,
+                nextBatters.Striker,
+                nextBatters.NonStriker,
+                inningsComplete);
 
             await transaction.CommitAsync(cancellationToken);
             var response = BallResponse.From(ball);
-            fanout.Publish(MatchId, response, lastCompletedOver);
+            fanout.Publish(MatchId, response, lastCompletedOver, liveDetails);
             logger.LogInformation(
                 "Simulated ball {Seq} for {MatchId}: innings {Innings}, over {Over}.{Ball}",
                 ball.Seq,
@@ -160,11 +168,10 @@ public sealed class DemoMatchSimulator(
         }
     }
 
-    private static async Task<(string Striker, string NonStriker)> GetNextBattersAsync(
-        MatchDbContext db,
+    internal static (string Striker, string NonStriker) GetNextBatters(
         BallDelivery? previous,
         int nextInnings,
-        CancellationToken cancellationToken)
+        int wicketsFallen)
     {
         var lineup = DemoFixtureSchedule.BattingLineupForInnings(nextInnings);
         if (previous is null || previous.Innings != nextInnings)
@@ -177,11 +184,6 @@ public sealed class DemoMatchSimulator(
 
         if (previous.Wicket)
         {
-            var wicketsFallen = await db.Balls.CountAsync(
-                ball => ball.MatchId == previous.MatchId
-                    && ball.Innings == previous.Innings
-                    && ball.Wicket,
-                cancellationToken);
             var incomingBatter = lineup[Math.Min(wicketsFallen + 1, lineup.Count - 1)];
             if (previous.DismissedBatterName == previous.NonStrikerName)
             {

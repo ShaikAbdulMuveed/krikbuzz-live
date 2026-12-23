@@ -79,11 +79,15 @@ public sealed class BallFanoutTests
                 new OverDeliverySummaryResponse(5, "Arjun Mehta", 0, false, null, true, null),
                 new OverDeliverySummaryResponse(6, "Arjun Mehta", 0, false, null, true, null)
             ]);
+        var liveDetails = new LiveScorecardDetailsResponse(
+            [new BatterFiguresResponse("Arjun Mehta", 6, 6, 1, 0, 100, true)],
+            null,
+            new LastBoundaryResponse(4, 1, 4, 2));
 
-        fanout.Publish("demo", ball, summary);
+        fanout.Publish("demo", ball, summary, liveDetails);
 
         Assert.True(await subscription.Reader.WaitToReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(1)));
         Assert.True(subscription.Reader.TryRead(out var received));
-        Assert.Equal(BallSocketMessage.From(ball, summary), received);
+        Assert.Equal(BallSocketMessage.From(ball, summary, liveDetails), received);
     }
 }
