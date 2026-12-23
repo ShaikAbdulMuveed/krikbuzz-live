@@ -363,6 +363,20 @@ main {
   letter-spacing: 1px;
 }
 
+.bowler-summary {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.bowler-summary small {
+  color: #9cb49f;
+  font-size: 8px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .hero-footer-note {
   margin-left: auto;
   color: #9cb49f;
@@ -476,6 +490,18 @@ main {
   margin-left: auto;
   color: #708174;
   font-size: 11px;
+}
+
+.free-hit-tag {
+  display: inline-flex;
+  margin: 8px 0 0 45px;
+  padding: 4px 7px;
+  border: 1px solid #dfead7;
+  border-radius: 99px;
+  color: #4c7842;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
 }
 
 .result-wicket .delivery-over {

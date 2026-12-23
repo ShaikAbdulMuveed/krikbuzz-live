@@ -12,6 +12,14 @@ export interface Scorecard {
   runRate: number
 }
 
+export interface BowlerFigures {
+  name: string
+  legalBalls: number
+  overs: string
+  runsConceded: number
+  wickets: number
+}
+
 export interface Match {
   id: string
   homeTeam: string
@@ -19,6 +27,8 @@ export interface Match {
   status: string
   lastSeq: number
   scorecard: Scorecard
+  currentBowler: BowlerFigures | null
+  bowlingFigures: BowlerFigures[]
 }
 
 export interface Ball {
@@ -27,11 +37,16 @@ export interface Ball {
   over: number
   ball: number
   batterName: string
+  bowlerName: string
   batterRuns: number
   extras: number
+  completedRuns: number
   totalRuns: number
   extraType: string | null
   wicket: boolean
+  dismissalType: string | null
+  dismissedBatterName: string | null
+  isFreeHit: boolean
   legalDelivery: boolean
   commentary: string | null
   deliveredAtUtc: string

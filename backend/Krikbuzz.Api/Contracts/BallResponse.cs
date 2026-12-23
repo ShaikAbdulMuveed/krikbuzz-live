@@ -15,7 +15,12 @@ public sealed record BallResponse(
     bool Wicket,
     bool LegalDelivery,
     string? Commentary,
-    DateTimeOffset DeliveredAtUtc)
+    DateTimeOffset DeliveredAtUtc,
+    string BowlerName = "Unrecorded bowler",
+    int CompletedRuns = 0,
+    string? DismissalType = null,
+    string? DismissedBatterName = null,
+    bool IsFreeHit = false)
 {
     public static BallResponse From(BallDelivery ball) => new(
         ball.Seq,
@@ -30,5 +35,10 @@ public sealed record BallResponse(
         ball.Wicket,
         ball.LegalDelivery,
         ball.Commentary,
-        ball.DeliveredAtUtc);
+        ball.DeliveredAtUtc,
+        ball.BowlerName,
+        ball.CompletedRuns,
+        ball.DismissalType,
+        ball.DismissedBatterName,
+        ball.IsFreeHit);
 }

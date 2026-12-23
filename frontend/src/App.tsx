@@ -6,6 +6,7 @@ import {
   type AskResponse,
   type AuthResponse,
   type Ball,
+  type BowlerFigures,
   type ChatMessage,
   type LeaderboardEntry,
   type Match,
@@ -37,11 +38,16 @@ function isMatchEvent(value: unknown): value is MatchEvent {
       && typeof value.over === 'number'
       && typeof value.ball === 'number'
       && typeof value.batterName === 'string'
+      && typeof value.bowlerName === 'string'
       && typeof value.batterRuns === 'number'
       && typeof value.extras === 'number'
+      && typeof value.completedRuns === 'number'
       && typeof value.totalRuns === 'number'
       && (value.extraType === null || typeof value.extraType === 'string')
       && typeof value.wicket === 'boolean'
+      && (value.dismissalType === null || typeof value.dismissalType === 'string')
+      && (value.dismissedBatterName === null || typeof value.dismissedBatterName === 'string')
+      && typeof value.isFreeHit === 'boolean'
       && typeof value.legalDelivery === 'boolean'
       && (value.commentary === null || typeof value.commentary === 'string')
       && typeof value.deliveredAtUtc === 'string'
@@ -90,6 +96,43 @@ function addBallToScorecard(scorecard: Scorecard, ball: Ball): Scorecard {
   }
 }
 
+function addBallToBowlingFigures(match: Match, ball: Ball): Pick<Match, 'currentBowler' | 'bowlingFigures'> {
+  if (ball.bowlerName === 'Unrecorded bowler') {
+    return {
+      currentBowler: match.currentBowler,
+      bowlingFigures: match.bowlingFigures,
+    }
+  }
+
+  const existingFigures = ball.innings === match.scorecard.innings
+    ? match.bowlingFigures
+    : []
+  const previousFigures = existingFigures.find((figures) => figures.name === ball.bowlerName)
+  const legalBalls = (previousFigures?.legalBalls ?? 0) + (ball.legalDelivery ? 1 : 0)
+  const runsConceded = (previousFigures?.runsConceded ?? 0)
+    + ball.batterRuns
+    + (ball.extraType === 'wide' || ball.extraType === 'noBall' ? ball.extras : 0)
+  const bowlerCreditedDismissal = ball.dismissalType === 'bowled'
+    || ball.dismissalType === 'caught'
+    || ball.dismissalType === 'lbw'
+    || ball.dismissalType === 'stumped'
+  const figures: BowlerFigures = {
+    name: ball.bowlerName,
+    legalBalls,
+    overs: `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`,
+    runsConceded,
+    wickets: (previousFigures?.wickets ?? 0) + (ball.wicket && bowlerCreditedDismissal ? 1 : 0),
+  }
+
+  return {
+    currentBowler: figures,
+    bowlingFigures: [
+      ...existingFigures.filter((item) => item.name !== figures.name),
+      figures,
+    ].sort((left, right) => left.name.localeCompare(right.name)),
+  }
+}
+
 function mergeBall(current: Ball[], incoming: Ball): Ball[] {
   const existingIndex = current.findIndex((ball) => ball.seq === incoming.seq)
   const next = [...current]
@@ -103,10 +146,27 @@ function mergeBall(current: Ball[], incoming: Ball): Ball[] {
   return next.sort((left, right) => left.seq - right.seq).slice(-recentBallLimit)
 }
 
+function formatDismissalType(value: string): string {
+  switch (value) {
+    case 'bowled': return 'Bowled'
+    case 'caught': return 'Caught'
+    case 'lbw': return 'LBW'
+    case 'runOut': return 'Run out'
+    case 'stumped': return 'Stumped'
+    default: return value
+  }
+}
+
 function formatBallOutcome(ball: Ball): string {
-  if (ball.wicket) return 'Wicket'
+  if (ball.wicket) {
+    return ball.dismissalType
+      ? `Wicket · ${formatDismissalType(ball.dismissalType)}`
+      : 'Wicket'
+  }
   if (ball.extraType === 'wide') return `Wide · ${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`
   if (ball.extraType === 'noBall') return `No-ball · ${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`
+  if (ball.extraType === 'bye') return `Bye · ${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`
+  if (ball.extraType === 'legBye') return `Leg bye · ${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`
   if (ball.totalRuns === 0) return 'Dot ball'
   return `${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`
 }
@@ -271,6 +331,7 @@ function App() {
                   ...current,
                   lastSeq: message.seq,
                   scorecard: addBallToScorecard(current.scorecard, message),
+                  ...addBallToBowlingFigures(current, message),
                 }
               : current)
           }
@@ -512,7 +573,19 @@ function App() {
               </div>
               <div className="hero-footer">
                 <span><span className="footer-label">AT THE CREASE</span>{latestBall?.batterName ?? 'Waiting for first delivery'}</span>
-                <span><span className="footer-label">BOWLING</span>{bowlingTeam}</span>
+                <span>
+                  <span className="footer-label">BOWLING</span>
+                  {match.currentBowler
+                    ? (
+                        <span className="bowler-summary">
+                          {match.currentBowler.name}
+                          <small>
+                            {match.currentBowler.overs} ov · {match.currentBowler.runsConceded} runs · {match.currentBowler.wickets} wkts
+                          </small>
+                        </span>
+                      )
+                    : bowlingTeam}
+                </span>
                 <span className="hero-footer-note">Every delivery is saved and replayable</span>
               </div>
             </section>
@@ -532,8 +605,9 @@ function App() {
                       <div className={`latest-result ${latestBall.wicket ? 'result-wicket' : ''}`}>
                         <span className="delivery-over">{latestBall.over}.{latestBall.ball}</span>
                         <strong>{formatBallOutcome(latestBall)}</strong>
-                        <span className="delivery-batter">{latestBall.batterName}</span>
+                        <span className="delivery-batter">{latestBall.batterName} · {latestBall.bowlerName}</span>
                       </div>
+                      {latestBall.isFreeHit && <span className="free-hit-tag">FREE HIT</span>}
                       <p>{latestBall.commentary ?? 'The next delivery is on its way…'}</p>
                     </div>
                   )}
@@ -546,7 +620,13 @@ function App() {
                         </span>
                         <div className="ball-description">
                           <strong>{formatBallOutcome(ball)}</strong>
-                          <span>{ball.batterName}{ball.extraType ? ` · ${ball.extraType}` : ''}</span>
+                          <span>
+                            {ball.batterName}
+                            {ball.bowlerName !== 'Unrecorded bowler' ? ` · ${ball.bowlerName}` : ''}
+                            {ball.wicket && ball.dismissedBatterName ? ` · ${ball.dismissedBatterName} out` : ''}
+                            {ball.isFreeHit ? ' · Free hit' : ''}
+                            {ball.extraType ? ` · ${ball.extraType}` : ''}
+                          </span>
                           {ball.commentary && <p>{ball.commentary}</p>}
                         </div>
                         <time dateTime={ball.deliveredAtUtc}>{formatTime(ball.deliveredAtUtc)}</time>

@@ -14,14 +14,14 @@ flowchart LR
     CommentaryWorker["Background commentary worker"] -->|delivery facts only| LLM
 ```
 
-The React + TypeScript frontend is connected to the API and native WebSocket feed. Its match page loads a bounded recent-ball window, initializes from the current scorecard, and applies new sequenced deliveries as they arrive. The WebSocket hub and demo simulator currently run in one API process.
+The React + TypeScript frontend is connected to the API and native WebSocket feed. Its match page loads a bounded recent-ball window, initializes from the current scorecard and derived bowling figures, and applies new sequenced deliveries as they arrive. The WebSocket hub and demo simulator currently run in one API process.
 
 ## Data model
 
 | Table | Purpose |
 |---|---|
 | `Matches` | Match identity, teams, and live status; the demo match has id `demo`. |
-| `Balls` | Persisted deliveries with a per-match increasing `Seq`, batter and non-striker identities, innings/over position, batter runs, extras, wicket, legal-delivery flag, and commentary job state. |
+| `Balls` | Persisted deliveries with a per-match increasing `Seq`, batter/non-striker/bowler identities, batter runs, extras, completed runs, dismissal details, free-hit state, legal-delivery flag, and commentary job state. |
 | `Users` | Normalized unique email, password hash, display name, and server-controlled role (`fan` or `admin`). |
 | `Predictions` | One prediction per match/user/innings/over; stores the outcome and points after scoring. |
 | `ChatMessages` | Accepted, moderated messages associated with a match and user. |
@@ -54,8 +54,9 @@ Chat uses a per-user sliding-window limit in the API process and requires the co
 
 - PostgreSQL is the source of truth for users, deliveries, predictions, and chat.
 - The simulator uses a 2.8-second interval to stay within the three-second requirement while leaving a more natural pace than the original two-second interval.
-- Simulated T20 innings end at 10 wickets or 20 completed overs. Wides and no-balls do not count as legal balls; extras are included in totals, while strike rotation uses batter runs rather than the no-ball penalty. Outcome rates are weighted toward plausible T20 scoring.
-- The simulator is still a demo, not a complete Laws engine: it does not model dismissal types, bowler figures/limits, or every strike-change and extras edge case.
+- Simulated T20 innings end at 10 wickets or 20 completed overs. Wides and no-balls are illegal deliveries, byes and leg-byes count as legal deliveries, extras contribute to team totals, and strike changes use completed runs. A no-ball grants a free hit; only a run-out can be generated on it. Five fictional bowlers rotate so no bowler exceeds four overs.
+- Current bowling figures are derived from persisted deliveries: byes/leg-byes are not charged to the bowler, wides/no-balls are, and run-outs are not credited as bowler wickets.
+- Outcomes and player names are generated for the demo, not sourced from real match data. This is not a complete Laws engine: it omits several rare dismissal/fielding cases and some wide/no-ball run-out details.
 - The current realtime hub is single-instance; Redis pub/sub is a scale-out follow-up.
 - Moderation, commentary, and Q&A require configured provider models and an API key. Provider-backed behavior still needs live verification.
 - AI innings summaries and Redis scale-out remain follow-up work.

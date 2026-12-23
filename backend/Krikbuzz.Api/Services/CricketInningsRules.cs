@@ -9,5 +9,5 @@ public static class CricketInningsRules
     public static bool IsComplete(int legalBalls, int wickets) =>
         legalBalls >= LegalBallsPerInnings || wickets >= WicketsPerInnings;
 
-    public static bool RunsChangeStrike(int batterRuns) => batterRuns % 2 != 0;
+    public static bool CompletedRunsChangeStrike(int completedRuns) => completedRuns % 2 != 0;
 }

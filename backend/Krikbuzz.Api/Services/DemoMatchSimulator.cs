@@ -17,6 +17,11 @@ public sealed class DemoMatchSimulator(
         ["Arjun Mehta", "Rohan Verma", "Ishaan Kapoor", "Dev Patel", "Kunal Rao", "Nikhil Shah", "Aarav Joshi", "Kabir Singh", "Aditya Nair", "Vikram Das", "Sameer Khan"],
         ["Ethan Clarke", "Noah Wilson", "Liam Cooper", "Oliver Hayes", "Jack Turner", "Mason Brooks", "Charlie Reed", "Henry Cole", "Leo Foster", "Max Bennett", "Lucas Ward"]
     ];
+    private static readonly string[][] BowlingLineups =
+    [
+        ["Aarav Rao", "Kabir Mehta", "Nikhil Das", "Rohan Patel", "Dev Singh"],
+        ["Ethan Ward", "Mason Cole", "Noah Price", "Jack Brooks", "Liam Hayes"]
+    ];
     private readonly SemaphoreSlim _simulationLock = new(1, 1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -56,7 +61,22 @@ public sealed class DemoMatchSimulator(
                     cancellationToken);
             var state = GetNextDeliveryState(previous, wicketsFallen);
             var batters = await GetNextBattersAsync(db, previous, state.Innings, cancellationToken);
-            var outcome = CreateOutcome();
+            var isFreeHit = previous is not null
+                && previous.Innings == state.Innings
+                && T20FreeHitRules.IsNextDeliveryFreeHit(
+                    previous.IsFreeHit,
+                    previous.LegalDelivery,
+                    previous.ExtraType);
+            var outcome = T20DeliveryOutcomeGenerator.Create(
+                Random.Shared.Next(100),
+                Random.Shared.Next(100),
+                isFreeHit);
+            var bowlerName = GetBowlerName(state.Innings, state.Over);
+            var dismissedBatterName = outcome.Wicket
+                ? outcome.DismissalType == "runOut" && Random.Shared.Next(2) == 1
+                    ? batters.NonStriker
+                    : batters.Striker
+                : null;
             var ball = new BallDelivery
             {
                 MatchId = MatchId,
@@ -67,11 +87,16 @@ public sealed class DemoMatchSimulator(
                 DeliveryInOver = state.DeliveriesInOver + 1,
                 BatterName = batters.Striker,
                 NonStrikerName = batters.NonStriker,
+                BowlerName = bowlerName,
                 BatterRuns = outcome.BatterRuns,
                 Extras = outcome.Extras,
+                CompletedRuns = outcome.CompletedRuns,
                 ExtraType = outcome.ExtraType,
                 Wicket = outcome.Wicket,
+                DismissalType = outcome.DismissalType,
+                DismissedBatterName = dismissedBatterName,
                 LegalDelivery = outcome.LegalDelivery,
+                IsFreeHit = isFreeHit,
                 CommentaryStatus = BallCommentaryStatuses.Pending,
                 DeliveredAtUtc = DateTimeOffset.UtcNow
             };
@@ -133,10 +158,18 @@ public sealed class DemoMatchSimulator(
                     && ball.Innings == previous.Innings
                     && ball.Wicket,
                 cancellationToken);
-            striker = lineup[Math.Min(wicketsFallen + 1, lineup.Length - 1)];
+            var incomingBatter = lineup[Math.Min(wicketsFallen + 1, lineup.Length - 1)];
+            if (previous.DismissedBatterName == previous.NonStrikerName)
+            {
+                nonStriker = incomingBatter;
+            }
+            else
+            {
+                striker = incomingBatter;
+            }
         }
 
-        if (CricketInningsRules.RunsChangeStrike(previous.BatterRuns))
+        if (CricketInningsRules.CompletedRunsChangeStrike(previous.CompletedRuns))
         {
             (striker, nonStriker) = (nonStriker, striker);
         }
@@ -147,6 +180,12 @@ public sealed class DemoMatchSimulator(
         }
 
         return (striker, nonStriker);
+    }
+
+    private static string GetBowlerName(int innings, int over)
+    {
+        var bowlingLineup = innings % 2 == 1 ? BowlingLineups[1] : BowlingLineups[0];
+        return bowlingLineup[T20BowlingRules.BowlerIndexForOver(over)];
     }
 
     private static async Task ScorePredictionsForOverAsync(
@@ -212,56 +251,5 @@ public sealed class DemoMatchSimulator(
             deliveriesInOver);
     }
 
-    private static DeliveryOutcome CreateOutcome()
-    {
-        var roll = Random.Shared.Next(100);
-
-        if (roll < 6)
-        {
-            return new DeliveryOutcome(0, 0, null, true, true);
-        }
-
-        if (roll < 8)
-        {
-            return new DeliveryOutcome(0, 1, "wide", false, false);
-        }
-
-        if (roll < 9)
-        {
-            return new DeliveryOutcome(Random.Shared.Next(5), 1, "noBall", false, false);
-        }
-
-        if (roll < 40)
-        {
-            return new DeliveryOutcome(0, 0, null, false, true);
-        }
-
-        if (roll < 70)
-        {
-            return new DeliveryOutcome(1, 0, null, false, true);
-        }
-
-        if (roll < 83)
-        {
-            return new DeliveryOutcome(2, 0, null, false, true);
-        }
-
-        if (roll < 85)
-        {
-            return new DeliveryOutcome(3, 0, null, false, true);
-        }
-
-        return roll < 95
-            ? new DeliveryOutcome(4, 0, null, false, true)
-            : new DeliveryOutcome(6, 0, null, false, true);
-    }
-
     private sealed record DeliveryState(int Innings, int Over, int LegalBallsCompleted, int DeliveriesInOver);
-
-    private sealed record DeliveryOutcome(
-        int BatterRuns,
-        int Extras,
-        string? ExtraType,
-        bool Wicket,
-        bool LegalDelivery);
 }

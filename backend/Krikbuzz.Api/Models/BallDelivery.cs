@@ -18,15 +18,25 @@ public sealed class BallDelivery
 
     public string NonStrikerName { get; set; } = "Rohan Verma";
 
+    public string BowlerName { get; set; } = "Unrecorded bowler";
+
     public int BatterRuns { get; set; }
 
     public int Extras { get; set; }
+
+    public int CompletedRuns { get; set; }
 
     public string? ExtraType { get; set; }
 
     public bool Wicket { get; set; }
 
+    public string? DismissalType { get; set; }
+
+    public string? DismissedBatterName { get; set; }
+
     public bool LegalDelivery { get; set; }
+
+    public bool IsFreeHit { get; set; }
 
     public string? Commentary { get; set; }
 

@@ -7,7 +7,7 @@ Krikbuzz Live is a mobile-first cricket match centre being built for the Round 2
 | Area | Status |
 |---|---|
 | API health, signup/login, JWT roles | Implemented; health, auth, and fan/admin authorization verified locally |
-| Persistent `demo` match and ball simulator | Implemented; T20 innings end at 10 wickets or 20 legal overs; deliveries are paced at 2.8 seconds and weighted toward plausible outcomes; not a complete Laws engine |
+| Persistent `demo` match and ball simulator | Implemented; 10-wicket/20-over innings, legal-ball extras, free hits, dismissal identity, current bowler figures, and a five-bowler/four-over allocation; simulated outcomes are fictional, not a complete Laws engine |
 | Scorecard and sequenced ball history | Implemented; ordering and `since` history verified locally |
 | WebSocket ball fan-out and reconnect replay | Implemented; replay-before-live ordering verified locally; 50-client timing test pending |
 | Predictions, scoring, leaderboard | Implemented; prediction creation, duplicate rejection, and leaderboard verified locally; live scoring pending |
@@ -61,7 +61,7 @@ The frontend API base defaults to `http://localhost:5120`. For another API URL, 
 - `GET /api/health`
 - `POST /api/auth/signup`
 - `POST /api/auth/login`
-- `GET /api/matches`
+- `GET /api/matches` (current scorecard and derived bowling figures)
 - `GET /api/matches/{id}/balls?since=<seq>`
 - `GET /api/matches/{id}/balls/recent?limit=<1-100>` (bounded history for the UI)
 - `GET /api/matches/{id}/leaderboard`
@@ -81,8 +81,9 @@ The API test project covers scorecards, prediction scoring, fan-out, grounded qu
 
 ## Validation log
 
-- `dotnet test .\KrikbuzzLive.sln` — passed (41 tests), including innings-end conditions at 10 wickets and 20 overs.
+- `dotnet test .\KrikbuzzLive.sln` — passed (53 tests), including innings limits, free-hit restrictions, extra runs, dismissal outcomes, bowler over allocation, and bowling figures.
 - Local simulator timing check — two consecutive deliveries were persisted 2.79 seconds apart.
+- Local migration check — new bowler, dismissal, completed-run, and free-hit fields loaded from PostgreSQL successfully.
 - Local API integration checks — passed for health, signup/login, fan/admin authorization, sequenced history, admin simulation, prediction creation/duplicate rejection, leaderboard, and WebSocket replay-before-live ordering.
 - Browser check — match centre loaded, the live sequence advanced over WebSocket, and the 375px mobile viewport had no horizontal overflow.
 - Chat checks — the configured 5-per-10-second limit returned HTTP 429 on the sixth request; without an AI provider key, moderation correctly fails closed with HTTP 503.

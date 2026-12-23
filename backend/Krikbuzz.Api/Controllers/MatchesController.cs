@@ -24,12 +24,21 @@ public sealed class MatchesController(MatchDbContext db, DemoMatchSimulator simu
             var latestBall = await db.Balls.AsNoTracking()
                 .Where(ball => ball.MatchId == match.Id)
                 .OrderByDescending(ball => ball.Seq)
-                .Select(ball => new { ball.Innings, ball.Seq })
+                .Select(ball => new { ball.Innings, ball.Seq, ball.BowlerName })
                 .FirstOrDefaultAsync(cancellationToken);
             var currentInnings = latestBall?.Innings ?? 1;
             var balls = await db.Balls.AsNoTracking()
                 .Where(ball => ball.MatchId == match.Id && ball.Innings == currentInnings)
                 .ToListAsync(cancellationToken);
+            var bowlingFigures = balls
+                .Where(ball => ball.BowlerName != "Unrecorded bowler")
+                .GroupBy(ball => ball.BowlerName)
+                .OrderBy(group => group.Key)
+                .Select(group => BowlerFiguresResponse.From(group.Key, group))
+                .ToList();
+            var currentBowler = latestBall is null
+                ? null
+                : bowlingFigures.FirstOrDefault(bowler => bowler.Name == latestBall.BowlerName);
 
             responses.Add(new MatchResponse(
                 match.Id,
@@ -37,7 +46,9 @@ public sealed class MatchesController(MatchDbContext db, DemoMatchSimulator simu
                 match.AwayTeam,
                 match.Status,
                 latestBall?.Seq ?? 0,
-                ScorecardResponse.From(balls)));
+                ScorecardResponse.From(balls),
+                currentBowler,
+                bowlingFigures));
         }
 
         return Ok(responses);

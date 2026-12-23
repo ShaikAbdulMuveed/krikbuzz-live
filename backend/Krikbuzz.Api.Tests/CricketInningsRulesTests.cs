@@ -27,8 +27,8 @@ public sealed class CricketInningsRulesTests
     [InlineData(1, true)]
     [InlineData(2, false)]
     [InlineData(3, true)]
-    public void OddBatterRunsChangeEndsButExtrasAloneDoNot(int batterRuns, bool expected)
+    public void OddCompletedRunsChangeEndsAndEvenCompletedRunsDoNot(int completedRuns, bool expected)
     {
-        Assert.Equal(expected, CricketInningsRules.RunsChangeStrike(batterRuns));
+        Assert.Equal(expected, CricketInningsRules.CompletedRunsChangeStrike(completedRuns));
     }
 }

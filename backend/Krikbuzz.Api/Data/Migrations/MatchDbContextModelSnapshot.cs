@@ -85,6 +85,13 @@ namespace Krikbuzz.Api.Data.Migrations
                     b.Property<int>("BatterRuns")
                         .HasColumnType("integer");
 
+                    b.Property<string>("BowlerName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasDefaultValue("Unrecorded bowler");
+
                     b.Property<string>("Commentary")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -104,11 +111,22 @@ namespace Krikbuzz.Api.Data.Migrations
                         .HasColumnType("character varying(16)")
                         .HasDefaultValue("skipped");
 
+                    b.Property<int>("CompletedRuns")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("DeliveredAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("DeliveryInOver")
                         .HasColumnType("integer");
+
+                    b.Property<string>("DismissalType")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("DismissedBatterName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("ExtraType")
                         .HasMaxLength(24)
@@ -119,6 +137,9 @@ namespace Krikbuzz.Api.Data.Migrations
 
                     b.Property<int>("Innings")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("IsFreeHit")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("LegalDelivery")
                         .HasColumnType("boolean");

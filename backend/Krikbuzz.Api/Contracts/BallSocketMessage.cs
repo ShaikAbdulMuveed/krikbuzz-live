@@ -14,7 +14,12 @@ public sealed record BallSocketMessage(
     bool Wicket,
     bool LegalDelivery,
     string? Commentary,
-    DateTimeOffset DeliveredAtUtc)
+    DateTimeOffset DeliveredAtUtc,
+    string BowlerName = "Unrecorded bowler",
+    int CompletedRuns = 0,
+    string? DismissalType = null,
+    string? DismissedBatterName = null,
+    bool IsFreeHit = false)
 {
     public static BallSocketMessage From(BallResponse ball) => new(
         "ball",
@@ -30,5 +35,10 @@ public sealed record BallSocketMessage(
         ball.Wicket,
         ball.LegalDelivery,
         ball.Commentary,
-        ball.DeliveredAtUtc);
+        ball.DeliveredAtUtc,
+        ball.BowlerName,
+        ball.CompletedRuns,
+        ball.DismissalType,
+        ball.DismissedBatterName,
+        ball.IsFreeHit);
 }
