@@ -2,5 +2,8 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Krikbuzz.Api.Contracts;
 
-public sealed record ChatRequest(
-    [property: Required, MinLength(1), MaxLength(1000)] string Text);
+public sealed class ChatRequest
+{
+    [Required, MinLength(1), MaxLength(1000)]
+    public string Text { get; init; } = string.Empty;
+}

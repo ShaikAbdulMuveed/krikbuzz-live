@@ -6,12 +6,12 @@ Krikbuzz Live is a mobile-first cricket match centre being built for the Round 2
 
 | Area | Status |
 |---|---|
-| API health, signup/login, JWT roles | Implemented; runtime verification pending |
-| Persistent `demo` match and ball simulator | Implemented; runtime verification pending |
-| Scorecard and sequenced ball history | Implemented; runtime verification pending |
-| WebSocket ball fan-out and reconnect replay | Implemented; runtime verification pending |
-| Predictions, scoring, leaderboard | Implemented; runtime verification pending |
-| Chat persistence, rate limit, AI moderation | Implemented; requires an AI provider key; runtime verification pending |
+| API health, signup/login, JWT roles | Implemented; health, auth, and fan/admin authorization verified locally |
+| Persistent `demo` match and ball simulator | Implemented; persistent history and admin simulation verified locally |
+| Scorecard and sequenced ball history | Implemented; ordering and `since` history verified locally |
+| WebSocket ball fan-out and reconnect replay | Implemented; replay-before-live ordering verified locally; 50-client timing test pending |
+| Predictions, scoring, leaderboard | Implemented; prediction creation, duplicate rejection, and leaderboard verified locally; live scoring pending |
+| Chat persistence, rate limit, AI moderation | Implemented; rate limit and fail-closed behavior verified; provider key required to verify moderation and persistence |
 | AI commentary and “Ask the match” | Not implemented yet |
 | Finished responsive product UI | Not implemented yet; frontend is currently the Vite starter |
 | Redis, PWA, notifications | Not implemented |
@@ -77,9 +77,10 @@ The API test project contains focused scorecard, prediction-scoring, and fan-out
 
 ## Validation log
 
-- `dotnet build .\KrikbuzzLive.sln` — passed.
-- `npm --prefix .\frontend run build` — passed.
-- Test execution and API runtime checks — pending. Windows Application Control blocked locally built assemblies in the current environment (`0x800711C7`); they must be rerun in a policy-approved environment.
+- `dotnet test .\KrikbuzzLive.sln` — passed (13 tests).
+- Local API integration checks — passed for health, signup/login, fan/admin authorization, sequenced history, admin simulation, prediction creation/duplicate rejection, leaderboard, and WebSocket replay-before-live ordering.
+- Chat checks — the configured 5-per-10-second limit returned HTTP 429 on the sixth request; without an AI provider key, moderation correctly fails closed with HTTP 503.
+- `dotnet build .\KrikbuzzLive.sln` and `npm --prefix .\frontend run build` — passed.
 
 ## AI usage log
 
