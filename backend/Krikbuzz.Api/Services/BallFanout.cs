@@ -31,9 +31,12 @@ public sealed class BallFanout
         });
     }
 
-    public void Publish(string matchId, BallResponse ball)
+    public void Publish(
+        string matchId,
+        BallResponse ball,
+        OverSummaryResponse? lastCompletedOver = null)
     {
-        PublishMessage(matchId, BallSocketMessage.From(ball));
+        PublishMessage(matchId, BallSocketMessage.From(ball, lastCompletedOver));
     }
 
     public void PublishChat(string matchId, ChatSocketMessage message)

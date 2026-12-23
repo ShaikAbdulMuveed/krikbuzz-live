@@ -49,4 +49,41 @@ public sealed class BallFanoutTests
         Assert.True(subscription.Reader.TryRead(out var received));
         Assert.Equal(commentary, received);
     }
+
+    [Fact]
+    public async Task PublishIncludesCompletedOverSummaryOnTheFinalBall()
+    {
+        var fanout = new BallFanout();
+        using var subscription = fanout.Subscribe("demo");
+        var ball = new BallResponse(
+            6,
+            1,
+            1,
+            6,
+            "Arjun Mehta",
+            0,
+            0,
+            0,
+            null,
+            false,
+            true,
+            null,
+            DateTimeOffset.UtcNow);
+        var summary = new OverSummaryResponse(
+            1,
+            1,
+            0,
+            0,
+            2,
+            [
+                new OverDeliverySummaryResponse(5, "Arjun Mehta", 0, false, null, true, null),
+                new OverDeliverySummaryResponse(6, "Arjun Mehta", 0, false, null, true, null)
+            ]);
+
+        fanout.Publish("demo", ball, summary);
+
+        Assert.True(await subscription.Reader.WaitToReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(1)));
+        Assert.True(subscription.Reader.TryRead(out var received));
+        Assert.Equal(BallSocketMessage.From(ball, summary), received);
+    }
 }

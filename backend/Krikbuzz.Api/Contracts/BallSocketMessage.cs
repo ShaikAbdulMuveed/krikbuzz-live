@@ -21,9 +21,12 @@ public sealed record BallSocketMessage(
     string? DismissedBatterName = null,
     bool IsFreeHit = false,
     string HomeTeam = "",
-    string AwayTeam = "")
+    string AwayTeam = "",
+    OverSummaryResponse? LastCompletedOver = null)
 {
-    public static BallSocketMessage From(BallResponse ball) => new(
+    public static BallSocketMessage From(
+        BallResponse ball,
+        OverSummaryResponse? lastCompletedOver = null) => new(
         "ball",
         ball.Seq,
         ball.Innings,
@@ -44,5 +47,6 @@ public sealed record BallSocketMessage(
         ball.DismissedBatterName,
         ball.IsFreeHit,
         ball.HomeTeam,
-        ball.AwayTeam);
+        ball.AwayTeam,
+        lastCompletedOver);
 }

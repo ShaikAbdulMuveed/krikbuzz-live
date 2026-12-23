@@ -31,6 +31,25 @@ export interface BowlerFigures {
   wickets: number
 }
 
+export interface OverDeliverySummary {
+  ball: number
+  batterName: string
+  totalRuns: number
+  wicket: boolean
+  dismissedBatterName: string | null
+  dotBall: boolean
+  extraType: string | null
+}
+
+export interface OverSummary {
+  innings: number
+  over: number
+  runs: number
+  wickets: number
+  dotBalls: number
+  deliveries: OverDeliverySummary[]
+}
+
 export interface Match {
   id: string
   homeTeam: string
@@ -41,6 +60,7 @@ export interface Match {
   situation: MatchSituation
   currentBowler: BowlerFigures | null
   bowlingFigures: BowlerFigures[]
+  lastCompletedOver: OverSummary | null
 }
 
 export interface Ball {
@@ -68,6 +88,7 @@ export interface Ball {
 
 export interface BallEvent extends Ball {
   type: 'ball'
+  lastCompletedOver?: OverSummary | null
 }
 
 export interface CommentaryEvent {

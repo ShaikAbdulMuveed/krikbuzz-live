@@ -61,7 +61,18 @@ public sealed class WebSocketController(
             foreach (var ball in replay)
             {
                 var response = BallResponse.From(ball);
-                if (!await SendMessageAsync(socket, BallSocketMessage.From(response), connectionToken))
+                var lastCompletedOver = ball.LegalDelivery && ball.BallInOver == 6
+                    ? OverSummaryResponse.From(await db.Balls.AsNoTracking()
+                        .Where(delivery =>
+                            delivery.MatchId == ball.MatchId
+                            && delivery.Innings == ball.Innings
+                            && delivery.Over == ball.Over)
+                        .ToListAsync(connectionToken))
+                    : null;
+                if (!await SendMessageAsync(
+                    socket,
+                    BallSocketMessage.From(response, lastCompletedOver),
+                    connectionToken))
                 {
                     return new EmptyResult();
                 }

@@ -11,6 +11,7 @@ import {
   type LeaderboardEntry,
   type Match,
   type MatchEvent,
+  type OverSummary,
   type PredictionResponse,
   type Scorecard,
 } from './api'
@@ -27,6 +28,24 @@ const legalBallsPerInnings = 120
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+function isOverSummary(value: unknown): value is OverSummary {
+  return isObject(value)
+    && typeof value.innings === 'number'
+    && typeof value.over === 'number'
+    && typeof value.runs === 'number'
+    && typeof value.wickets === 'number'
+    && typeof value.dotBalls === 'number'
+    && Array.isArray(value.deliveries)
+    && value.deliveries.every((delivery) => isObject(delivery)
+      && typeof delivery.ball === 'number'
+      && typeof delivery.batterName === 'string'
+      && typeof delivery.totalRuns === 'number'
+      && typeof delivery.wicket === 'boolean'
+      && (delivery.dismissedBatterName === null || typeof delivery.dismissedBatterName === 'string')
+      && typeof delivery.dotBall === 'boolean'
+      && (delivery.extraType === null || typeof delivery.extraType === 'string'))
 }
 
 function isMatchEvent(value: unknown): value is MatchEvent {
@@ -52,6 +71,9 @@ function isMatchEvent(value: unknown): value is MatchEvent {
       && typeof value.isFreeHit === 'boolean'
       && typeof value.legalDelivery === 'boolean'
       && (value.commentary === null || typeof value.commentary === 'string')
+      && (value.lastCompletedOver === undefined
+        || value.lastCompletedOver === null
+        || isOverSummary(value.lastCompletedOver))
       && typeof value.deliveredAtUtc === 'string'
   }
 
@@ -165,6 +187,7 @@ function applyBallToMatch(match: Match, ball: Ball): Match {
     lastSeq: ball.seq,
     scorecard,
     situation: getMatchSituation(scorecard, homeTeam, awayTeam, firstInningsScore),
+    lastCompletedOver: startsNewInnings ? null : match.lastCompletedOver,
   }
 
   return {
@@ -289,9 +312,15 @@ function App() {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const [chatBusy, setChatBusy] = useState(false)
   const [chatError, setChatError] = useState('')
+  const [askOpen, setAskOpen] = useState(false)
+  const [showStickyScorebar, setShowStickyScorebar] = useState(false)
   const lastSeqRef = useRef(0)
   const scoredSeqRef = useRef(0)
   const pendingCommentariesRef = useRef(new Map<number, string>())
+  const scorecardRef = useRef<HTMLDivElement>(null)
+  const askQuestionRef = useRef<HTMLInputElement>(null)
+  const askLauncherRef = useRef<HTMLButtonElement>(null)
+  const wasAskOpenRef = useRef(false)
 
   const matchId = match?.id
   const latestBall = balls[balls.length - 1]
@@ -324,6 +353,29 @@ function App() {
     match?.scorecard.wickets,
     match?.situation.result,
   ])
+
+  useEffect(() => {
+    const scorecard = scorecardRef.current
+    if (!scorecard) return
+
+    const observer = new IntersectionObserver((entries) => {
+      const [entry] = entries
+      if (entry) setShowStickyScorebar(!entry.isIntersecting)
+    })
+    observer.observe(scorecard)
+
+    return () => observer.disconnect()
+  }, [loadState])
+
+  useEffect(() => {
+    if (askOpen) {
+      askQuestionRef.current?.focus({ preventScroll: true })
+    } else if (wasAskOpenRef.current) {
+      askLauncherRef.current?.focus({ preventScroll: true })
+    }
+
+    wasAskOpenRef.current = askOpen
+  }, [askOpen])
 
   useEffect(() => {
     let active = true
@@ -410,7 +462,13 @@ function App() {
           ))
           if (message.seq > scoredSeqRef.current) {
             scoredSeqRef.current = message.seq
-            setMatch((current) => current ? applyBallToMatch(current, message) : current)
+            setMatch((current) => {
+              if (!current) return current
+              const updated = applyBallToMatch(current, message)
+              return message.lastCompletedOver
+                ? { ...updated, lastCompletedOver: message.lastCompletedOver }
+                : updated
+            })
           }
         } else if (message.type === 'commentary') {
           setBalls((current) => {
@@ -631,7 +689,7 @@ function App() {
                   <h1 id="match-heading">{match.homeTeam}<span> vs </span>{match.awayTeam}</h1>
                   <p className="hero-subtitle">A T20 demo match, live ball by ball.</p>
                 </div>
-                <div className="scoreboard" aria-live="polite" aria-atomic="true">
+                <div className="scoreboard" ref={scorecardRef} aria-live="polite" aria-atomic="true">
                   <div className="score-team">
                     <span className="team-badge">{battingTeam.slice(0, 2).toUpperCase()}</span>
                     <div className="team-details">
@@ -696,31 +754,40 @@ function App() {
               </div>
             </section>
 
-            <nav className="sticky-scorebar" aria-label="Live score and match actions">
-              <div className="sticky-score-summary">
-                <span className="sticky-live-dot" aria-hidden="true" />
-                <span className="sticky-batting-team">{battingTeam}</span>
-                <strong className="sticky-main-score">
-                  {match.scorecard.runs}/{match.scorecard.wickets}
-                </strong>
-                <span className="sticky-overs">{match.scorecard.overs} ov</span>
-                {match.situation.target !== null && match.situation.result === null && (
-                  <span className="sticky-chase">
-                    Target {match.situation.target} · Need {match.situation.runsToWin} off {match.situation.ballsRemaining}
-                  </span>
-                )}
-                {match.situation.projectedScore !== null && (
-                  <span className="sticky-projection">Projected {match.situation.projectedScore}</span>
-                )}
-                {match.situation.result && (
-                  <span className="sticky-result">{match.situation.result}</span>
-                )}
-              </div>
-              <div className="sticky-score-actions">
-                <a href="#predictions">Predict</a>
-                <a href="#ask">Ask</a>
-              </div>
-            </nav>
+            {showStickyScorebar && (
+              <nav className="sticky-scorebar" aria-label="Live score and match actions">
+                <div className="sticky-score-summary">
+                  <span className="sticky-live-dot" aria-hidden="true" />
+                  <span className="sticky-batting-team">{battingTeam}</span>
+                  <strong className="sticky-main-score">
+                    {match.scorecard.runs}/{match.scorecard.wickets}
+                  </strong>
+                  <span className="sticky-overs">{match.scorecard.overs} ov</span>
+                  {match.situation.target !== null && match.situation.result === null && (
+                    <span className="sticky-chase">
+                      Target {match.situation.target} · Need {match.situation.runsToWin} off {match.situation.ballsRemaining}
+                    </span>
+                  )}
+                  {match.situation.projectedScore !== null && (
+                    <span className="sticky-projection">Projected {match.situation.projectedScore}</span>
+                  )}
+                  {match.situation.result && (
+                    <span className="sticky-result">{match.situation.result}</span>
+                  )}
+                </div>
+                <div className="sticky-score-actions">
+                  <a href="#predictions">Predict</a>
+                  <button
+                    type="button"
+                    aria-expanded={askOpen}
+                    aria-controls="ask-widget"
+                    onClick={() => setAskOpen(true)}
+                  >
+                    Ask
+                  </button>
+                </div>
+              </nav>
+            )}
 
             <div className="content-grid">
               <section className="panel prediction-panel" id="predictions" aria-labelledby="prediction-heading">
@@ -770,6 +837,51 @@ function App() {
               </section>
 
               <div className="primary-column">
+                <section className="panel over-summary-panel" aria-labelledby="over-summary-heading">
+                  <div className="over-summary-heading">
+                    <div>
+                      <p className="eyebrow">LATEST COMPLETED OVER</p>
+                      <h2 id="over-summary-heading">
+                        {match.lastCompletedOver
+                          ? `Over ${match.lastCompletedOver.over}`
+                          : 'Over summary'}
+                      </h2>
+                    </div>
+                    {match.lastCompletedOver && (
+                      <div className="over-summary-stats" aria-label="Over totals">
+                        <span><strong>{match.lastCompletedOver.runs}</strong> runs</span>
+                        <span><strong>{match.lastCompletedOver.wickets}</strong> wickets</span>
+                        <span><strong>{match.lastCompletedOver.dotBalls}</strong> dots</span>
+                      </div>
+                    )}
+                  </div>
+                  {match.lastCompletedOver ? (
+                    <ol className="over-delivery-list" aria-label={`Deliveries in over ${match.lastCompletedOver.over}`}>
+                      {match.lastCompletedOver.deliveries.map((delivery, index) => (
+                        <li className={delivery.wicket ? 'over-delivery over-delivery-wicket' : 'over-delivery'} key={`${delivery.ball}-${index}`}>
+                          <span className="over-delivery-number">{delivery.ball}</span>
+                          <span className="over-delivery-batter">{delivery.batterName}</span>
+                          <strong className={delivery.dotBall ? 'over-delivery-dot' : ''}>
+                            {delivery.wicket
+                              ? `W${delivery.totalRuns > 0 ? ` · ${delivery.totalRuns}` : ''}`
+                              : delivery.dotBall
+                                ? 'DOT'
+                                : delivery.totalRuns}
+                          </strong>
+                          {delivery.wicket && delivery.dismissedBatterName && (
+                            <small>{delivery.dismissedBatterName} out</small>
+                          )}
+                          {!delivery.wicket && delivery.extraType && (
+                            <small>{delivery.extraType}</small>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="panel-copy">The first over summary appears after six legal balls have been bowled.</p>
+                  )}
+                </section>
+
                 <section className="panel feed-panel" aria-labelledby="feed-heading">
                   <div className="section-heading">
                     <div>
@@ -820,38 +932,6 @@ function App() {
                   </div>
                 </section>
 
-                <section className="panel ask-panel" id="ask" aria-labelledby="ask-heading">
-                  <div className="ask-heading">
-                    <span className="ask-spark" aria-hidden="true">✦</span>
-                    <div>
-                      <p className="eyebrow">GROUNDED IN THIS MATCH</p>
-                      <h2 id="ask-heading">Ask the match</h2>
-                    </div>
-                    <span className="ai-tag">AI ASSISTANT</span>
-                  </div>
-                  <p className="panel-copy">Get an answer from the stored scorecard. If the match data can’t answer, we’ll say so.</p>
-                  <div className="ask-suggestions" role="group" aria-label="Suggested questions">
-                    <button type="button" onClick={() => setQuestion('Who is the top scorer?')}>Top scorer</button>
-                    <button type="button" onClick={() => setQuestion('What is the current score?')}>Current score</button>
-                    <button type="button" onClick={() => setQuestion('What happened on the last ball?')}>Last ball</button>
-                  </div>
-                  <form className="ask-form" onSubmit={submitQuestion}>
-                    <label className="sr-only" htmlFor="match-question">Ask a question about this match</label>
-                    <input
-                      id="match-question"
-                      value={question}
-                      onChange={(event) => setQuestion(event.target.value)}
-                      maxLength={500}
-                      placeholder="Try “Who is the top scorer?”"
-                      required
-                    />
-                    <button className="button button-primary" type="submit" disabled={askBusy || question.trim().length === 0}>
-                      {askBusy ? 'Thinking…' : 'Ask'}
-                    </button>
-                  </form>
-                  {answer && <p className="answer-card" role="status">{answer}</p>}
-                  {askError && <p className="inline-error" role="alert">{askError}</p>}
-                </section>
               </div>
 
               <aside className="side-column" aria-label="Match interaction panels">
@@ -1019,6 +1099,73 @@ function App() {
           </>
         )}
       </main>
+      {loadState === 'ready' && match && (
+        <div className={`ask-widget ${askOpen ? 'ask-widget-open' : ''}`} id="ask-widget">
+          {askOpen ? (
+            <section
+              className="panel ask-panel ask-popup"
+              role="dialog"
+              aria-modal="false"
+              aria-labelledby="ask-heading"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setAskOpen(false)
+              }}
+            >
+              <div className="ask-heading">
+                <span className="ask-spark" aria-hidden="true">✦</span>
+                <div>
+                  <p className="eyebrow">GROUNDED IN THIS MATCH</p>
+                  <h2 id="ask-heading">Ask the match</h2>
+                </div>
+                <span className="ai-tag">AI ASSISTANT</span>
+                <button
+                  className="ask-close"
+                  type="button"
+                  aria-label="Close Ask the match"
+                  onClick={() => setAskOpen(false)}
+                >
+                  ×
+                </button>
+              </div>
+              <p className="panel-copy">Get an answer from the stored scorecard. If the match data can’t answer, we’ll say so.</p>
+              <div className="ask-suggestions" role="group" aria-label="Suggested questions">
+                <button type="button" onClick={() => setQuestion('Who is the top scorer?')}>Top scorer</button>
+                <button type="button" onClick={() => setQuestion('What is the current score?')}>Current score</button>
+                <button type="button" onClick={() => setQuestion('What happened on the last ball?')}>Last ball</button>
+              </div>
+              <form className="ask-form" onSubmit={submitQuestion}>
+                <label className="sr-only" htmlFor="match-question">Ask a question about this match</label>
+                <input
+                  ref={askQuestionRef}
+                  id="match-question"
+                  value={question}
+                  onChange={(event) => setQuestion(event.target.value)}
+                  maxLength={500}
+                  placeholder="Try “Who is the top scorer?”"
+                  required
+                />
+                <button className="button button-primary" type="submit" disabled={askBusy || question.trim().length === 0}>
+                  {askBusy ? 'Thinking…' : 'Ask'}
+                </button>
+              </form>
+              {answer && <p className="answer-card" role="status">{answer}</p>}
+              {askError && <p className="inline-error" role="alert">{askError}</p>}
+            </section>
+          ) : (
+            <button
+              ref={askLauncherRef}
+              className="ask-launcher"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={false}
+              onClick={() => setAskOpen(true)}
+            >
+              <span aria-hidden="true">✦</span>
+              Ask the match
+            </button>
+          )}
+        </div>
+      )}
       <footer className="site-footer">
         <a className="brand footer-brand" href="#top">
           <span className="brand-mark" aria-hidden="true">K</span>

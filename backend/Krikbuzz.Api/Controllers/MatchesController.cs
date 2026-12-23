@@ -56,7 +56,8 @@ public sealed class MatchesController(MatchDbContext db, DemoMatchSimulator simu
                     match.AwayTeam,
                     balls),
                 currentBowler,
-                bowlingFigures));
+                bowlingFigures,
+                OverSummaryResponse.From(currentInningsBalls)));
         }
 
         return Ok(responses);

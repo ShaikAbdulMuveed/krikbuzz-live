@@ -133,9 +133,18 @@ public sealed class DemoMatchSimulator(
                 await db.SaveChangesAsync(cancellationToken);
             }
 
+            var lastCompletedOver = ball.LegalDelivery && ball.BallInOver == 6
+                ? OverSummaryResponse.From(await db.Balls.AsNoTracking()
+                    .Where(delivery =>
+                        delivery.MatchId == ball.MatchId
+                        && delivery.Innings == ball.Innings
+                        && delivery.Over == ball.Over)
+                    .ToListAsync(cancellationToken))
+                : null;
+
             await transaction.CommitAsync(cancellationToken);
             var response = BallResponse.From(ball);
-            fanout.Publish(MatchId, response);
+            fanout.Publish(MatchId, response, lastCompletedOver);
             logger.LogInformation(
                 "Simulated ball {Seq} for {MatchId}: innings {Innings}, over {Over}.{Ball}",
                 ball.Seq,
