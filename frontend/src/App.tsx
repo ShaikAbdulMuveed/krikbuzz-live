@@ -112,7 +112,9 @@ function getMatchSituation(
   const requiredRunRate = target !== null && ballsRemaining > 0
     ? Math.round(((runsToWin ?? 0) * 6 / ballsRemaining) * 100) / 100
     : null
-  const projectedScore = scorecard.legalBalls > 0
+  const inningsComplete = scorecard.wickets >= wicketsPerInnings
+    || scorecard.legalBalls >= legalBallsPerInnings
+  const projectedScore = inningsNumber === 1 && !inningsComplete && scorecard.legalBalls > 0
     ? Math.round(scorecard.runs * legalBallsPerInnings / scorecard.legalBalls)
     : null
   let result: string | null = null
@@ -686,7 +688,79 @@ function App() {
               </div>
             </section>
 
+            <nav className="sticky-scorebar" aria-label="Live score and match actions">
+              <div className="sticky-score-summary">
+                <span className="sticky-live-dot" aria-hidden="true" />
+                <span className="sticky-batting-team">{battingTeam}</span>
+                <strong className="sticky-main-score">
+                  {match.scorecard.runs}/{match.scorecard.wickets}
+                </strong>
+                <span className="sticky-overs">{match.scorecard.overs} ov</span>
+                {match.situation.target !== null && match.situation.result === null && (
+                  <span className="sticky-chase">
+                    Target {match.situation.target} · Need {match.situation.runsToWin} off {match.situation.ballsRemaining}
+                  </span>
+                )}
+                {match.situation.projectedScore !== null && (
+                  <span className="sticky-projection">Projected {match.situation.projectedScore}</span>
+                )}
+                {match.situation.result && (
+                  <span className="sticky-result">{match.situation.result}</span>
+                )}
+              </div>
+              <div className="sticky-score-actions">
+                <a href="#predictions">Predict</a>
+                <a href="#ask">Ask</a>
+              </div>
+            </nav>
+
             <div className="content-grid">
+              <section className="panel prediction-panel" id="predictions" aria-labelledby="prediction-heading">
+                <div className="section-heading compact-heading">
+                  <div>
+                    <p className="eyebrow">CALL THE NEXT OVER</p>
+                    <h2 id="prediction-heading">Make a prediction</h2>
+                  </div>
+                  <span className="prediction-icon" aria-hidden="true">↗</span>
+                </div>
+                <p className="panel-copy">
+                  {predictionTarget
+                    ? `How many runs will come in ${formatInningsLabel(predictionTarget.innings)}, over ${predictionTarget.over}?`
+                    : 'Predictions reopen when the next innings begins.'}
+                </p>
+                <form onSubmit={submitPrediction}>
+                  <fieldset className="bucket-options" disabled={!isFan || predictionBusy || !predictionTarget}>
+                    <legend className="sr-only">Choose a runs bucket</legend>
+                    {predictionBuckets.map((option) => (
+                      <button
+                        className={`bucket-button ${bucket === option ? 'bucket-selected' : ''}`}
+                        type="button"
+                        key={option}
+                        aria-pressed={bucket === option}
+                        onClick={() => setBucket(option)}
+                      >
+                        <strong>{option}</strong>
+                        <span>{option === '11+' ? 'big over' : 'runs'}</span>
+                      </button>
+                    ))}
+                  </fieldset>
+                  <button className="button button-primary button-full" type="submit" disabled={!isFan || predictionBusy || !predictionTarget}>
+                    {predictionBusy ? 'Submitting…' : 'Lock in prediction'}
+                  </button>
+                </form>
+                {!isFan && <p className="helper-copy">Sign in as a fan to make your call.</p>}
+                {predictionMessage && <p className="success-copy" role="status">{predictionMessage}</p>}
+                {predictionError && <p className="inline-error" role="alert">{predictionError}</p>}
+                {prediction && (
+                  <div className="prediction-receipt">
+                    <span>Your latest call</span>
+                    <strong>{prediction.bucket} runs · {formatInningsLabel(prediction.innings)}, over {prediction.over}</strong>
+                    {prediction.pointsScored !== null && <span>{prediction.pointsScored} points earned</span>}
+                  </div>
+                )}
+                <p className="points-note">10 points for the right bucket · 3 for a neighbouring bucket</p>
+              </section>
+
               <div className="primary-column">
                 <section className="panel feed-panel" aria-labelledby="feed-heading">
                   <div className="section-heading">
@@ -748,6 +822,11 @@ function App() {
                     <span className="ai-tag">AI ASSISTANT</span>
                   </div>
                   <p className="panel-copy">Get an answer from the stored scorecard. If the match data can’t answer, we’ll say so.</p>
+                  <div className="ask-suggestions" role="group" aria-label="Suggested questions">
+                    <button type="button" onClick={() => setQuestion('Who is the top scorer?')}>Top scorer</button>
+                    <button type="button" onClick={() => setQuestion('What is the current score?')}>Current score</button>
+                    <button type="button" onClick={() => setQuestion('What happened on the last ball?')}>Last ball</button>
+                  </div>
                   <form className="ask-form" onSubmit={submitQuestion}>
                     <label className="sr-only" htmlFor="match-question">Ask a question about this match</label>
                     <input
@@ -768,52 +847,6 @@ function App() {
               </div>
 
               <aside className="side-column" aria-label="Match interaction panels">
-                <section className="panel prediction-panel" id="predictions" aria-labelledby="prediction-heading">
-                  <div className="section-heading compact-heading">
-                    <div>
-                      <p className="eyebrow">CALL THE NEXT OVER</p>
-                      <h2 id="prediction-heading">Make a prediction</h2>
-                    </div>
-                    <span className="prediction-icon" aria-hidden="true">↗</span>
-                  </div>
-                  <p className="panel-copy">
-                    {predictionTarget
-                      ? `How many runs will come in ${formatInningsLabel(predictionTarget.innings)}, over ${predictionTarget.over}?`
-                      : 'Predictions reopen when the next innings begins.'}
-                  </p>
-                  <form onSubmit={submitPrediction}>
-                    <fieldset className="bucket-options" disabled={!isFan || predictionBusy || !predictionTarget}>
-                      <legend className="sr-only">Choose a runs bucket</legend>
-                      {predictionBuckets.map((option) => (
-                        <button
-                          className={`bucket-button ${bucket === option ? 'bucket-selected' : ''}`}
-                          type="button"
-                          key={option}
-                          aria-pressed={bucket === option}
-                          onClick={() => setBucket(option)}
-                        >
-                          <strong>{option}</strong>
-                          <span>{option === '11+' ? 'big over' : 'runs'}</span>
-                        </button>
-                      ))}
-                    </fieldset>
-                    <button className="button button-primary button-full" type="submit" disabled={!isFan || predictionBusy || !predictionTarget}>
-                      {predictionBusy ? 'Submitting…' : 'Lock in prediction'}
-                    </button>
-                  </form>
-                  {!isFan && <p className="helper-copy">Sign in as a fan to make your call.</p>}
-                  {predictionMessage && <p className="success-copy" role="status">{predictionMessage}</p>}
-                  {predictionError && <p className="inline-error" role="alert">{predictionError}</p>}
-                  {prediction && (
-                    <div className="prediction-receipt">
-                      <span>Your latest call</span>
-                      <strong>{prediction.bucket} runs · {formatInningsLabel(prediction.innings)}, over {prediction.over}</strong>
-                      {prediction.pointsScored !== null && <span>{prediction.pointsScored} points earned</span>}
-                    </div>
-                  )}
-                  <p className="points-note">10 points for the right bucket · 3 for a neighbouring bucket</p>
-                </section>
-
                 <section className="panel leaderboard-panel" aria-labelledby="leaderboard-heading">
                   <div className="section-heading compact-heading">
                     <div>

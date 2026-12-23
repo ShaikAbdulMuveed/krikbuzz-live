@@ -30,10 +30,11 @@ public sealed record MatchSituationResponse(
         int? target = firstInningsScore.HasValue ? firstInningsScore.Value + 1 : null;
         int? runsToWin = target.HasValue ? Math.Max(0, target.Value - scorecard.Runs) : null;
         var ballsRemaining = Math.Max(0, CricketInningsRules.LegalBallsPerInnings - scorecard.LegalBalls);
+        var inningsComplete = CricketInningsRules.IsComplete(scorecard.LegalBalls, scorecard.Wickets);
         var requiredRunRate = target.HasValue && ballsRemaining > 0
             ? Math.Round((decimal)runsToWin!.Value * 6 / ballsRemaining, 2, MidpointRounding.AwayFromZero)
             : (decimal?)null;
-        var projectedScore = scorecard.LegalBalls > 0
+        var projectedScore = inningsNumber == 1 && !inningsComplete && scorecard.LegalBalls > 0
             ? (int?)Math.Round((decimal)scorecard.Runs * CricketInningsRules.LegalBallsPerInnings
                 / scorecard.LegalBalls, MidpointRounding.AwayFromZero)
             : null;
@@ -46,7 +47,6 @@ public sealed record MatchSituationResponse(
         if (result is not null)
         {
             requiredRunRate = null;
-            projectedScore = null;
         }
 
         return new MatchSituationResponse(

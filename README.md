@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a mobile-first cricket match centre being built for the Round 2 Full Stack Developer challenge. The project uses React + TypeScript, ASP.NET Core 10, PostgreSQL, and native WebSockets.
+Krikbuzz Live is a mobile-first cricket match centre built with React + TypeScript, ASP.NET Core 10, PostgreSQL, and native WebSockets.
 
 ## Current status
 

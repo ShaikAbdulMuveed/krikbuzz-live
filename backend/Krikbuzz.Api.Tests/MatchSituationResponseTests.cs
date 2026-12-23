@@ -6,7 +6,7 @@ namespace Krikbuzz.Api.Tests;
 public sealed class MatchSituationResponseTests
 {
     [Fact]
-    public void FromCalculatesSecondInningsTargetRequiredRateAndProjection()
+    public void FromCalculatesSecondInningsTargetAndRequiredRateWithoutAProjection()
     {
         var balls = Enumerable.Range(1, 120)
             .Select(seq => new BallDelivery
@@ -33,8 +33,44 @@ public sealed class MatchSituationResponseTests
         Assert.Equal(91, situation.RunsToWin);
         Assert.Equal(90, situation.BallsRemaining);
         Assert.Equal(6.07m, situation.RequiredRunRate);
-        Assert.Equal(120, situation.ProjectedScore);
+        Assert.Null(situation.ProjectedScore);
         Assert.Null(situation.Result);
+    }
+
+    [Fact]
+    public void FromProjectsTheFirstInningsOnlyWhileItIsInProgress()
+    {
+        var balls = Enumerable.Range(1, 6)
+            .Select(seq => new BallDelivery
+            {
+                Seq = seq,
+                Innings = 1,
+                BatterRuns = 2,
+                LegalDelivery = true
+            });
+
+        var situation = MatchSituationResponse.From("India", "Australia", balls);
+
+        Assert.Equal(1, situation.InningsNumber);
+        Assert.Null(situation.Target);
+        Assert.Equal(240, situation.ProjectedScore);
+    }
+
+    [Fact]
+    public void FromDoesNotProjectACompletedFirstInnings()
+    {
+        var balls = Enumerable.Range(1, 120)
+            .Select(seq => new BallDelivery
+            {
+                Seq = seq,
+                Innings = 1,
+                BatterRuns = 1,
+                LegalDelivery = true
+            });
+
+        var situation = MatchSituationResponse.From("India", "Australia", balls);
+
+        Assert.Null(situation.ProjectedScore);
     }
 
     [Fact]
