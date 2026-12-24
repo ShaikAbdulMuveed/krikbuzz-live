@@ -1764,6 +1764,28 @@ a:focus-visible {
   flex: 1;
 }
 
+.chat-delete {
+  padding: 4px 7px;
+  border: 1px solid #ecd9d5;
+  border-radius: 7px;
+  background: #fff8f6;
+  color: #a15448;
+  cursor: pointer;
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.chat-delete:hover:not(:disabled) {
+  border-color: #dbb2ab;
+  background: #fff0ec;
+}
+
+.chat-delete:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .chat-meta {
   display: flex;
   align-items: baseline;

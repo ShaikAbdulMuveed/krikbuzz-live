@@ -144,7 +144,12 @@ export interface ChatEvent extends ChatMessage {
   type: 'chat'
 }
 
-export type MatchEvent = BallEvent | CommentaryEvent | ChatEvent
+export interface ChatDeletedEvent {
+  type: 'chat_deleted'
+  id: string
+}
+
+export type MatchEvent = BallEvent | CommentaryEvent | ChatEvent | ChatDeletedEvent
 
 export interface LeaderboardEntry {
   rank: number
@@ -209,5 +214,6 @@ export async function apiRequest<T>(
     throw new Error(message)
   }
 
-  return response.json() as Promise<T>
+  const content = await response.text()
+  return (content ? JSON.parse(content) : undefined) as T
 }

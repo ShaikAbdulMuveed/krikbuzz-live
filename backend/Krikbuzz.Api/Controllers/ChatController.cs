@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Krikbuzz.Api.Controllers;
 
 [ApiController]
-[Authorize(Roles = UserRoles.Fan)]
+[Authorize]
 [Route("api/matches/{matchId}/chat")]
 public sealed class ChatController(
     MatchDbContext db,
@@ -64,6 +64,7 @@ public sealed class ChatController(
     }
 
     [HttpPost]
+    [Authorize(Roles = UserRoles.Fan)]
     [EnableRateLimiting("chat")]
     public async Task<ActionResult<ChatResponse>> Post(
         string matchId,
@@ -130,5 +131,28 @@ public sealed class ChatController(
         var response = new ChatResponse(message.Id, userId, userName, text, message.CreatedAtUtc);
         fanout.PublishChat(matchId, ChatSocketMessage.From(response));
         return Ok(response);
+    }
+
+    [HttpDelete("{messageId:guid}")]
+    [Authorize(Roles = UserRoles.Admin)]
+    public async Task<IActionResult> Delete(
+        string matchId,
+        Guid messageId,
+        CancellationToken cancellationToken)
+    {
+        var message = await db.ChatMessages
+            .SingleOrDefaultAsync(
+                candidate => candidate.MatchId == matchId && candidate.Id == messageId,
+                cancellationToken);
+        if (message is null)
+        {
+            return NotFound();
+        }
+
+        db.ChatMessages.Remove(message);
+        await db.SaveChangesAsync(cancellationToken);
+        fanout.PublishChatDeleted(matchId, new ChatDeletedSocketMessage("chat_deleted", messageId));
+
+        return NoContent();
     }
 }

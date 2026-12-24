@@ -51,6 +51,20 @@ public sealed class BallFanoutTests
     }
 
     [Fact]
+    public async Task PublishChatDeletedDeliversTheRemovedMessageId()
+    {
+        var fanout = new BallFanout();
+        using var subscription = fanout.Subscribe("demo");
+        var deleted = new ChatDeletedSocketMessage("chat_deleted", Guid.NewGuid());
+
+        fanout.PublishChatDeleted("demo", deleted);
+
+        Assert.True(await subscription.Reader.WaitToReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(1)));
+        Assert.True(subscription.Reader.TryRead(out var received));
+        Assert.Equal(deleted, received);
+    }
+
+    [Fact]
     public async Task PublishIncludesCompletedOverSummaryOnTheFinalBall()
     {
         var fanout = new BallFanout();

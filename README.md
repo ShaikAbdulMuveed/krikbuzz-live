@@ -111,6 +111,7 @@ The app itself requires Node.js 20.19+; the standalone load-test script requires
 - `GET /api/matches/{id}/chat?limit=<1-100>` (public bounded chat history)
 - `POST /api/matches/{id}/predictions`
 - `POST /api/matches/{id}/chat`
+- `DELETE /api/matches/{id}/chat/{messageId}` (admin role required)
 - `POST /api/matches/{id}/ask`
 - `POST /api/matches/{id}/simulate` (admin role required)
 - WebSocket `/ws?matchId=<id>&since=<seq>`

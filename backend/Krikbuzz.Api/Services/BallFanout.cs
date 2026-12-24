@@ -45,6 +45,11 @@ public sealed class BallFanout
         PublishMessage(matchId, message);
     }
 
+    public void PublishChatDeleted(string matchId, ChatDeletedSocketMessage message)
+    {
+        PublishMessage(matchId, message);
+    }
+
     public void PublishCommentary(string matchId, CommentarySocketMessage message)
     {
         PublishMessage(matchId, message);

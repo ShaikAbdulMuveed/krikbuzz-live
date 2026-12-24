@@ -136,6 +136,10 @@ function isMatchEvent(value: unknown): value is MatchEvent {
       && typeof value.createdAtUtc === 'string'
   }
 
+  if (value.type === 'chat_deleted') {
+    return typeof value.id === 'string'
+  }
+
   return false
 }
 
@@ -428,6 +432,7 @@ function App() {
   const currentOver = match?.liveDetails.currentOver ?? null
   const lastCompletedOver = match?.lastCompletedOver ?? null
   const isFan = auth?.user.role === 'fan'
+  const isAdmin = auth?.user.role === 'admin'
   const battingTeam = match
     ? (match.scorecard.innings % 2 === 1 ? match.homeTeam : match.awayTeam)
     : ''
@@ -625,6 +630,8 @@ function App() {
           setChatMessages((current) => current.some((item) => item.id === message.id)
             ? current
             : [...current, message].slice(-40))
+        } else if (message.type === 'chat_deleted') {
+          setChatMessages((current) => current.filter((item) => item.id !== message.id))
         }
       }
 
@@ -764,6 +771,26 @@ function App() {
       setChatText('')
     } catch (error) {
       setChatError(getErrorMessage(error, 'Could not send your message.'))
+    } finally {
+      setChatBusy(false)
+    }
+  }
+
+  async function deleteChatMessage(messageId: string) {
+    if (!match || !auth || !isAdmin) return
+    if (!window.confirm('Delete this chat message for everyone?')) return
+
+    setChatBusy(true)
+    setChatError('')
+    try {
+      await apiRequest(
+        `/api/matches/${encodeURIComponent(match.id)}/chat/${encodeURIComponent(messageId)}`,
+        { method: 'DELETE' },
+        auth.token,
+      )
+      setChatMessages((current) => current.filter((item) => item.id !== messageId))
+    } catch (error) {
+      setChatError(getErrorMessage(error, 'Could not delete this message.'))
     } finally {
       setChatBusy(false)
     }
@@ -1295,6 +1322,17 @@ function App() {
                           <div className="chat-meta"><strong>{message.name}</strong><time dateTime={message.createdAtUtc}>{formatTime(message.createdAtUtc)}</time></div>
                           <p>{message.text}</p>
                         </div>
+                        {isAdmin && (
+                          <button
+                            className="chat-delete"
+                            type="button"
+                            aria-label={`Delete message from ${message.name}`}
+                            disabled={chatBusy}
+                            onClick={() => void deleteChatMessage(message.id)}
+                          >
+                            Delete
+                          </button>
+                        )}
                       </article>
                     )) : (
                       <div className="chat-empty">
