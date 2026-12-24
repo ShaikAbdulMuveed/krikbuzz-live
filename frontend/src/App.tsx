@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
   API_BASE,
   WS_BASE,
@@ -14,6 +14,7 @@ import {
   type MatchEvent,
   type OverSummary,
   type PredictionResponse,
+  type PredictionMarket,
   type Scorecard,
   type SignupPendingResponse,
 } from './api'
@@ -23,7 +24,6 @@ type LoadState = 'loading' | 'ready' | 'error'
 type ConnectionState = 'connecting' | 'connected' | 'reconnecting'
 type PredictionBucket = '0-5' | '6-10' | '11+'
 
-const predictionBuckets: PredictionBucket[] = ['0-5', '6-10', '11+']
 const recentBallLimit = 24
 const wicketsPerInnings = 10
 const legalBallsPerInnings = 120
@@ -435,6 +435,9 @@ function App() {
   const [resetError, setResetError] = useState('')
   const [resetMessage, setResetMessage] = useState('')
   const [bucket, setBucket] = useState<PredictionBucket>('0-5')
+  const [predictionMarkets, setPredictionMarkets] = useState<PredictionMarket[]>([])
+  const [activeMarketId, setActiveMarketId] = useState('next-over')
+  const [marketSelection, setMarketSelection] = useState('')
   const [prediction, setPrediction] = useState<PredictionResponse | null>(null)
   const [predictionBusy, setPredictionBusy] = useState(false)
   const [predictionMessage, setPredictionMessage] = useState('')
@@ -473,6 +476,7 @@ function App() {
   const currentOver = match?.liveDetails.currentOver ?? null
   const lastCompletedOver = match?.lastCompletedOver ?? null
   const isFan = auth?.user.role === 'fan'
+  const activeMarket = predictionMarkets.find((market) => market.id === activeMarketId)
   const isAdmin = auth?.user.role === 'admin'
   const battingTeam = match
     ? (match.scorecard.innings % 2 === 1 ? match.homeTeam : match.awayTeam)
@@ -480,29 +484,6 @@ function App() {
   const bowlingTeam = match
     ? (match.scorecard.innings % 2 === 1 ? match.awayTeam : match.homeTeam)
     : ''
-  const predictionTarget = useMemo<{ innings: number; over: number } | null>(() => {
-    if (!latestBall) {
-      return { innings: match?.scorecard.innings ?? 1, over: 1 }
-    }
-
-    const inningsComplete = (match?.scorecard.wickets ?? 0) >= wicketsPerInnings
-      || (match?.scorecard.legalBalls ?? 0) >= legalBallsPerInnings
-      || Boolean(match?.situation.result)
-    if (inningsComplete) {
-      return { innings: latestBall.innings + 1, over: 1 }
-    }
-
-    return latestBall.over >= 20
-      ? null
-      : { innings: latestBall.innings, over: latestBall.over + 1 }
-  }, [
-    latestBall,
-    match?.scorecard.innings,
-    match?.scorecard.legalBalls,
-    match?.scorecard.wickets,
-    match?.situation.result,
-  ])
-
   useEffect(() => {
     if (!profileOpen) return
     const closeProfileMenu = (event: PointerEvent) => {
@@ -723,6 +704,31 @@ function App() {
   useEffect(() => {
     if (!matchId) return
     let active = true
+    const refreshMarkets = async () => {
+      try {
+        const rows = await apiRequest<PredictionMarket[]>(
+          `/api/matches/${encodeURIComponent(matchId)}/predictions/markets`,
+        )
+        if (!active) return
+        setPredictionMarkets(rows)
+        setActiveMarketId((current) => rows.some((market) => market.id === current)
+          ? current
+          : rows[0]?.id ?? 'next-over')
+      } catch {
+        if (active) setPredictionMarkets([])
+      }
+    }
+    void refreshMarkets()
+    const interval = window.setInterval(() => void refreshMarkets(), 15000)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+    }
+  }, [matchId])
+
+  useEffect(() => {
+    if (!matchId) return
+    let active = true
 
     const refreshLeaderboard = async () => {
       try {
@@ -831,7 +837,9 @@ function App() {
 
   async function submitPrediction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!match || !auth || !isFan || !predictionTarget) return
+    if (!match || !auth || !isFan || !activeMarket || activeMarket.locked) return
+    const selection = activeMarket.id === 'next-over' ? bucket : marketSelection
+    if (!selection) return
 
     setPredictionBusy(true)
     setPredictionMessage('')
@@ -842,16 +850,18 @@ function App() {
         {
           method: 'POST',
           body: JSON.stringify({
-            innings: predictionTarget.innings,
-            over: predictionTarget.over,
-            bucket,
+            innings: activeMarket.inns,
+            over: activeMarket.lockAtOver,
+            bucket: activeMarket.id === 'next-over' ? selection : '',
+            market: activeMarket.id,
+            selection,
           }),
         },
         auth.token,
       )
       setPrediction(response)
       setPredictionHistory((current) => [response, ...current])
-      setPredictionMessage(`Your ${bucket} prediction is in for over ${response.over}.`)
+      setPredictionMessage(`Your ${selection} call is locked in for ${activeMarket.label}.`)
     } catch (error) {
       setPredictionError(getErrorMessage(error, 'Could not submit your prediction.'))
     } finally {
@@ -1570,34 +1580,60 @@ function App() {
               <section className="panel prediction-panel" id="predictions" aria-labelledby="prediction-heading">
                 <div className="section-heading compact-heading">
                   <div>
-                    <p className="eyebrow">CALL THE NEXT OVER</p>
+                    <p className="eyebrow">CHOOSE YOUR MARKET</p>
                     <h2 id="prediction-heading">Make a prediction</h2>
                   </div>
                   <span className="prediction-icon" aria-hidden="true">↗</span>
                 </div>
-                <p className="panel-copy">
-                  {predictionTarget
-                    ? `How many runs will come in ${formatInningsLabel(predictionTarget.innings)}, over ${predictionTarget.over}?`
-                    : 'Predictions reopen when the next innings begins.'}
-                </p>
+                <div className="prediction-tabs" role="tablist" aria-label="Prediction markets">
+                  {predictionMarkets.map((market) => (
+                    <button
+                      className={market.id === activeMarketId ? 'prediction-tab active-prediction-tab' : 'prediction-tab'}
+                      type="button"
+                      role="tab"
+                      aria-selected={market.id === activeMarketId}
+                      key={market.id}
+                      onClick={() => {
+                        setActiveMarketId(market.id)
+                        setMarketSelection('')
+                        setPredictionMessage('')
+                        setPredictionError('')
+                      }}
+                    >
+                      {market.label}
+                      {market.locked && <span>Locked</span>}
+                    </button>
+                  ))}
+                </div>
+                <p className="panel-copy">{activeMarket?.prompt ?? 'Loading prediction markets…'}</p>
                 <form onSubmit={submitPrediction}>
-                  <fieldset className="bucket-options" disabled={!isFan || predictionBusy || !predictionTarget}>
-                    <legend className="sr-only">Choose a runs bucket</legend>
-                    {predictionBuckets.map((option) => (
+                  <fieldset className="market-options" disabled={!isFan || predictionBusy || !activeMarket || activeMarket.locked}>
+                    <legend className="sr-only">Choose your prediction</legend>
+                    {(activeMarket?.options ?? []).map((option) => (
                       <button
-                        className={`bucket-button ${bucket === option ? 'bucket-selected' : ''}`}
+                        className={`market-option-button ${
+                          (activeMarket?.id === 'next-over' ? bucket : marketSelection) === option.value
+                            ? 'bucket-selected'
+                            : ''
+                        }`}
                         type="button"
-                        key={option}
-                        aria-pressed={bucket === option}
-                        onClick={() => setBucket(option)}
+                        key={option.value}
+                        aria-pressed={(activeMarket?.id === 'next-over' ? bucket : marketSelection) === option.value}
+                        onClick={() => activeMarket?.id === 'next-over'
+                          ? setBucket(option.value as PredictionBucket)
+                          : setMarketSelection(option.value)}
                       >
-                        <strong>{option}</strong>
-                        <span>{option === '11+' ? 'big over' : 'runs'}</span>
+                        <strong>{option.label}</strong>
+                        <span>{activeMarket?.id === 'next-over' ? 'runs' : 'pick'}</span>
                       </button>
                     ))}
                   </fieldset>
-                  <button className="button button-primary button-full" type="submit" disabled={!isFan || predictionBusy || !predictionTarget}>
-                    {predictionBusy ? 'Submitting…' : 'Lock in prediction'}
+                  <button
+                    className="button button-primary button-full"
+                    type="submit"
+                    disabled={!isFan || predictionBusy || !activeMarket || activeMarket.locked}
+                  >
+                    {predictionBusy ? 'Submitting…' : activeMarket?.locked ? 'Market locked' : 'Lock in prediction'}
                   </button>
                 </form>
                 {!isFan && <p className="helper-copy">Sign in as a fan to make your call.</p>}
@@ -1606,11 +1642,17 @@ function App() {
                 {prediction && (
                   <div className="prediction-receipt">
                     <span>Your latest call</span>
-                    <strong>{prediction.bucket} runs · {formatInningsLabel(prediction.innings)}, over {prediction.over}</strong>
+                    <strong>{prediction.selection || prediction.bucket} · {formatInningsLabel(prediction.innings)}</strong>
                     {prediction.pointsScored !== null && <span>{prediction.pointsScored} points earned</span>}
                   </div>
                 )}
-                <p className="points-note">10 points for the right bucket · 3 for a neighbouring bucket</p>
+                <p className="points-note">
+                  {activeMarket?.id === 'next-over'
+                    ? '10 points for the right bucket · 3 for a neighbouring bucket'
+                    : activeMarket?.id === 'winner'
+                      ? '15 points for the correct winner · settled at match end'
+                      : '10 points for the exact call · settled when this market completes'}
+                </p>
               </section>
 
               <div className="primary-column">
@@ -1814,11 +1856,11 @@ function App() {
                       </div>
                       <div className="prediction-history-call">
                         <span>Your call</span>
-                        <strong>{item.bucket} runs</strong>
+                        <strong>{item.selection || item.bucket}{item.market === 'next-over' ? ' runs' : ''}</strong>
                       </div>
                       <div className="prediction-history-result">
                         <span>Actual</span>
-                        <strong>{item.actualRuns === null ? 'In progress' : `${item.actualRuns} runs`}</strong>
+                        <strong>{item.result ?? (item.actualRuns === null ? 'In progress' : `${item.actualRuns} runs`)}</strong>
                       </div>
                       <span className={`prediction-outcome ${pending ? 'outcome-pending' : exact ? 'outcome-exact' : item.pointsScored === 3 ? 'outcome-near' : 'outcome-missed'}`}>
                         {pending ? 'Pending' : exact ? 'Exact +10' : item.pointsScored === 3 ? 'Near +3' : 'No points'}

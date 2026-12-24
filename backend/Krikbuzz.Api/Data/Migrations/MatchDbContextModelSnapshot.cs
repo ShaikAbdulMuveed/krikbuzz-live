@@ -299,6 +299,13 @@ namespace Krikbuzz.Api.Data.Migrations
                     b.Property<int>("Innings")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Market")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("next-over");
+
                     b.Property<string>("MatchId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -310,8 +317,19 @@ namespace Krikbuzz.Api.Data.Migrations
                     b.Property<int?>("PointsScored")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Result")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<DateTimeOffset?>("ScoredAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Selection")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasDefaultValue("");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -320,9 +338,9 @@ namespace Krikbuzz.Api.Data.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.HasIndex("MatchId", "Innings", "Over");
+                    b.HasIndex("MatchId", "Market", "Innings", "Over");
 
-                    b.HasIndex("MatchId", "UserId", "Innings", "Over")
+                    b.HasIndex("MatchId", "UserId", "Market", "Innings", "Over")
                         .IsUnique();
 
                     b.ToTable("Predictions");

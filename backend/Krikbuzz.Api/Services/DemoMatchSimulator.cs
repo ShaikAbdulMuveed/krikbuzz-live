@@ -135,6 +135,11 @@ public sealed class DemoMatchSimulator(
                 await db.SaveChangesAsync(cancellationToken);
                 scoredPredictions = true;
             }
+            if (await PredictionMarketScorer.ScoreAsync(db, ball, inningsComplete, cancellationToken))
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                scoredPredictions = true;
+            }
 
             var currentInningsBalls = await db.Balls.AsNoTracking()
                 .Where(delivery =>
@@ -236,6 +241,7 @@ public sealed class DemoMatchSimulator(
                 prediction.MatchId == completedBall.MatchId
                 && prediction.Innings == completedBall.Innings
                 && prediction.Over == completedBall.Over
+                && prediction.Market == PredictionMarkets.NextOver
                 && prediction.PointsScored == null)
             .ToListAsync(cancellationToken);
         var scoredAt = DateTimeOffset.UtcNow;

@@ -15,6 +15,22 @@ namespace Krikbuzz.Api.Controllers;
 [Route("api/matches/{matchId}/predictions")]
 public sealed class PredictionsController(MatchDbContext db) : ControllerBase
 {
+    [HttpGet("markets")]
+    [AllowAnonymous]
+    public async Task<ActionResult<IReadOnlyList<PredictionMarketDefinition>>> GetMarkets(
+        string matchId,
+        CancellationToken cancellationToken)
+    {
+        if (!await db.Matches.AsNoTracking().AnyAsync(
+            match => match.Id == matchId,
+            cancellationToken))
+        {
+            return NotFound();
+        }
+
+        return Ok(await PredictionMarketService.GetMarketsAsync(db, matchId, cancellationToken));
+    }
+
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<PredictionResponse>>> GetMine(
         string matchId,
@@ -47,10 +63,14 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
                 prediction.Id,
                 prediction.Innings,
                 prediction.Over,
-                prediction.Bucket,
+                prediction.Market == PredictionMarkets.NextOver ? prediction.Bucket : prediction.Selection,
                 prediction.ActualRuns,
                 prediction.PointsScored,
-                prediction.CreatedAtUtc))
+                prediction.CreatedAtUtc,
+                prediction.Market,
+                prediction.Selection,
+                prediction.Result,
+                prediction.ScoredAtUtc))
             .ToListAsync(cancellationToken);
 
         return Ok(predictions);
@@ -62,12 +82,14 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
         PredictionRequest request,
         CancellationToken cancellationToken)
     {
-        if (!PredictionScorer.IsValidBucket(request.Bucket))
+        var marketId = string.IsNullOrWhiteSpace(request.Market)
+            ? PredictionMarkets.NextOver
+            : request.Market.Trim();
+        if (!PredictionMarketService.IsValidMarket(marketId))
         {
             return BadRequest(new ProblemDetails
             {
-                Title = "Invalid prediction bucket",
-                Detail = "Bucket must be 0-5, 6-10, or 11+."
+                Title = "Invalid prediction market."
             });
         }
 
@@ -93,28 +115,42 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
             return NotFound();
         }
 
-        var nextOver = await GetNextPredictionOverAsync(matchId, cancellationToken);
-        if (nextOver is null)
+        var markets = await PredictionMarketService.GetMarketsAsync(db, matchId, cancellationToken);
+        var market = markets.Single(candidate => candidate.Id == marketId);
+        if (market.Locked)
         {
             return Conflict(new ProblemDetails
             {
-                Title = "Predictions are paused for the final over.",
-                Detail = "The next prediction opens when the next innings begins."
+                Title = "This prediction market is locked.",
+                Detail = market.Prompt
             });
         }
 
-        if (request.Innings != nextOver.Value.Innings || request.Over != nextOver.Value.Over)
+        if (request.Innings != market.Inns || request.Over != market.LockAtOver)
         {
             return Conflict(new ProblemDetails
             {
-                Title = "Predictions are locked for that over.",
-                Detail = $"The next available prediction is for innings {nextOver.Value.Innings}, over {nextOver.Value.Over}."
+                Title = "This prediction target is no longer available.",
+                Detail = $"The active target is innings {market.Inns}, over {market.LockAtOver}."
+            });
+        }
+
+        var selection = marketId == PredictionMarkets.NextOver
+            ? request.Bucket.Trim()
+            : request.Selection.Trim();
+        if (!market.Options.Any(option => option.Value == selection))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Invalid prediction selection.",
+                Detail = $"Choose one of: {string.Join(", ", market.Options.Select(option => option.Label))}."
             });
         }
 
         var alreadyPredicted = await db.Predictions.AnyAsync(prediction =>
             prediction.MatchId == matchId
             && prediction.UserId == userId
+            && prediction.Market == marketId
             && prediction.Innings == request.Innings
             && prediction.Over == request.Over, cancellationToken);
         if (alreadyPredicted)
@@ -126,9 +162,11 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
         {
             MatchId = matchId,
             UserId = userId,
+            Market = marketId,
             Innings = request.Innings,
             Over = request.Over,
-            Bucket = request.Bucket,
+            Bucket = marketId == PredictionMarkets.NextOver ? selection : string.Empty,
+            Selection = selection,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
         db.Predictions.Add(prediction);
@@ -142,7 +180,7 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
             exception.InnerException is PostgresException
             {
                 SqlState: PostgresErrorCodes.UniqueViolation,
-                ConstraintName: "IX_Predictions_MatchId_UserId_Innings_Over"
+                ConstraintName: "IX_Predictions_MatchId_UserId_Market_Innings_Over"
             })
         {
             return Conflict(new ProblemDetails { Title = "You have already predicted for this over." });
@@ -152,10 +190,14 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
             prediction.Id,
             prediction.Innings,
             prediction.Over,
-            prediction.Bucket,
+            selection,
             prediction.ActualRuns,
             prediction.PointsScored,
-            prediction.CreatedAtUtc));
+            prediction.CreatedAtUtc,
+            prediction.Market,
+            prediction.Selection,
+            prediction.Result,
+            prediction.ScoredAtUtc));
     }
 
     private async Task<(int Innings, int Over)?> GetNextPredictionOverAsync(

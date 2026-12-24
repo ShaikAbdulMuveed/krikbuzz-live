@@ -1,3 +1,5 @@
+using Krikbuzz.Api.Models;
+
 namespace Krikbuzz.Api.Contracts;
 
 public sealed record PredictionResponse(
@@ -7,4 +9,8 @@ public sealed record PredictionResponse(
     string Bucket,
     int? ActualRuns,
     int? PointsScored,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    string Market = PredictionMarkets.NextOver,
+    string Selection = "",
+    string? Result = null,
+    DateTimeOffset? ScoredAtUtc = null);

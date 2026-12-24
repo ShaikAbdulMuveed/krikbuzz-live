@@ -70,7 +70,12 @@ public sealed class MatchDbContext(DbContextOptions<MatchDbContext> options) : D
         {
             entity.HasKey(prediction => prediction.Id);
             entity.Property(prediction => prediction.MatchId).HasMaxLength(64).IsRequired();
+            entity.Property(prediction => prediction.Market).HasMaxLength(32).IsRequired()
+                .HasDefaultValue(PredictionMarkets.NextOver);
             entity.Property(prediction => prediction.Bucket).HasMaxLength(8).IsRequired();
+            entity.Property(prediction => prediction.Selection).HasMaxLength(120).IsRequired()
+                .HasDefaultValue(string.Empty);
+            entity.Property(prediction => prediction.Result).HasMaxLength(120);
             entity.HasOne<Match>()
                 .WithMany()
                 .HasForeignKey(prediction => prediction.MatchId)
@@ -83,12 +88,14 @@ public sealed class MatchDbContext(DbContextOptions<MatchDbContext> options) : D
             {
                 prediction.MatchId,
                 prediction.UserId,
+                prediction.Market,
                 prediction.Innings,
                 prediction.Over
             }).IsUnique();
             entity.HasIndex(prediction => new
             {
                 prediction.MatchId,
+                prediction.Market,
                 prediction.Innings,
                 prediction.Over
             });

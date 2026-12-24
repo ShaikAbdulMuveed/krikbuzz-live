@@ -8,11 +8,17 @@ public sealed class Prediction
 
     public Guid UserId { get; set; }
 
+    public string Market { get; set; } = PredictionMarkets.NextOver;
+
     public int Innings { get; set; }
 
     public int Over { get; set; }
 
     public string Bucket { get; set; } = string.Empty;
+
+    public string Selection { get; set; } = string.Empty;
+
+    public string? Result { get; set; }
 
     public int? ActualRuns { get; set; }
 

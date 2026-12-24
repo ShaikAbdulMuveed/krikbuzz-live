@@ -1487,6 +1487,96 @@ a:focus-visible {
   margin-bottom: 13px;
 }
 
+.prediction-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 2px -2px 14px;
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: thin;
+}
+
+.prediction-tab {
+  display: inline-grid;
+  min-width: max-content;
+  gap: 1px;
+  padding: 8px 10px;
+  border: 1px solid #e0e8dc;
+  border-radius: 10px;
+  background: #f8faf6;
+  color: #68766b;
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.prediction-tab span {
+  color: #a17a3c;
+  font-size: 7px;
+}
+
+.active-prediction-tab {
+  border-color: #83a878;
+  background: #eef6e8;
+  color: #2f6539;
+  box-shadow: 0 0 0 2px rgb(105 151 86 / 10%);
+}
+
+.market-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.market-option-button {
+  display: grid;
+  min-height: 58px;
+  place-content: center;
+  gap: 3px;
+  padding: 10px 8px;
+  border: 1px solid #e0e8dc;
+  border-radius: 12px;
+  background: #fbfcfa;
+  color: #59685c;
+  cursor: pointer;
+  font: inherit;
+}
+
+.market-option-button strong {
+  overflow: hidden;
+  color: #354b3b;
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+.market-option-button span {
+  color: #8b978e;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.market-option-button:hover:not(:disabled) {
+  border-color: #b9d0ad;
+  background: #f5f9f2;
+}
+
+.market-option-button.bucket-selected {
+  border-color: #75a26c;
+  background: #eef6e8;
+  box-shadow: inset 0 0 0 1px #75a26c;
+}
+
+.market-options:disabled .market-option-button {
+  cursor: not-allowed;
+  opacity: 0.56;
+}
+
 .bucket-options {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

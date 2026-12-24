@@ -10,7 +10,7 @@ Krikbuzz Live is a mobile-first cricket match centre built with React + TypeScri
 | Persistent `demo` match and ball simulator | Implemented; complete two-innings T20 cycles, chase targets/results, projected totals and required run rate, rotating distinct international-team fixtures, plus legal-ball extras, free hits, and bowling figures; outcomes and rosters are fictional |
 | Scorecard and sequenced ball history | Implemented; ordering and `since` history verified locally |
 | WebSocket ball fan-out and reconnect replay | Implemented; replay-before-live ordering verified locally; run the included 50-client timing check before deployment |
-| Predictions, scoring, leaderboard | Implemented; one prediction per fan/over, locked at over start, scored after the over or innings ends, leaderboard updated through WebSocket |
+| Predictions, scoring, leaderboard | Implemented; tabbed next-over, milestone, winner, top-batter and top-bowler markets are locked and scored from persisted deliveries; leaderboard updates through WebSocket |
 | Chat persistence, history, rate limit, AI moderation | Implemented and live; public viewers can read bounded history, fans can post, and admins can delete messages |
 | AI commentary and “Ask the match” | Ball-data template commentary appears with each live delivery; an AI batch replaces it after the over when available. Ask the match remains grounded in stored facts |
 | Responsive match-centre UI | Implemented and connected to the API/WebSocket; includes both active batters, current bowler, current/last-over markers, and last-boundary context |
@@ -124,6 +124,7 @@ The app itself requires Node.js 20.19+; the standalone load-test script requires
 - `POST /api/auth/password/forgot`
 - `POST /api/auth/password/reset`
 - `POST /api/matches/{id}/predictions`
+- `GET /api/matches/{id}/predictions/markets` (anonymous market definitions and current locks)
 - `GET /api/matches/{id}/predictions` (verified fan's own prediction history)
 - `POST /api/matches/{id}/chat`
 - `DELETE /api/matches/{id}/chat/{messageId}` (admin role required)
@@ -143,7 +144,7 @@ The API test project covers scorecards, prediction scoring, fan-out, grounded qu
 
 ## Validation log
 
-- `dotnet test .\KrikbuzzLive.sln` — passed (108 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, live scorecard details, PostgreSQL URI normalization, bowling figures, batched commentary validation, feature-specific AI provider routing, grounded Ask fallback, chat-deletion fan-out, realtime leaderboard fan-out, branded email templates, and strict email validation.
+- `dotnet test .\KrikbuzzLive.sln` — passed (117 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, live scorecard details, PostgreSQL URI normalization, bowling figures, batched commentary validation, feature-specific AI provider routing, grounded Ask fallback, chat-deletion fan-out, realtime leaderboard fan-out, branded email templates, strict email validation, and prediction market validation.
 - Local simulator timing check — two consecutive deliveries were persisted 2.79 seconds apart.
 - Local migration check — new bowler, dismissal, completed-run, and free-hit fields loaded from PostgreSQL successfully.
 - Local API integration checks — passed for health, signup/login, fan/admin authorization, sequenced history, admin simulation, prediction creation/duplicate rejection, leaderboard, and WebSocket replay-before-live ordering.

@@ -195,6 +195,25 @@ export interface PredictionResponse {
   actualRuns: number | null
   pointsScored: number | null
   createdAtUtc: string
+  market: string
+  selection: string
+  result: string | null
+  scoredAtUtc: string | null
+}
+
+export interface PredictionMarketOption {
+  value: string
+  label: string
+}
+
+export interface PredictionMarket {
+  id: string
+  label: string
+  prompt: string
+  inns: number
+  lockAtOver: number
+  locked: boolean
+  options: PredictionMarketOption[]
 }
 
 export interface AskResponse {
