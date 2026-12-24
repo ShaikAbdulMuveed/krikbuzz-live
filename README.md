@@ -16,7 +16,7 @@ Krikbuzz Live is a mobile-first cricket match centre built with React + TypeScri
 | Responsive match-centre UI | Implemented and connected to the API/WebSocket; includes both active batters, current bowler, current/last-over markers, and last-boundary context |
 | Redis, PWA, notifications | Not implemented |
 
-This is an in-progress project, not a production-ready deployment. A public deployment of the full app, real AI-provider configuration, demo credentials, and full-app deployment/load verification are still pending. An isolated [Cloudflare infrastructure spike](https://krikbuzz-live-spike.abdulmuveed.workers.dev) is publicly reachable, but it contains only sample balls and health/replay endpoints—not the Krikbuzz Live UI or full API. Do not use real personal data or production credentials.
+This is an in-progress project, not production-ready. The UI and API are deployed as a [Render demo](https://krikbuzz-live-ajc0.onrender.com). Admin bootstrap and AI provider settings have not been configured: fan signup is available, but admin-only simulation, Ask the match, and AI chat moderation require the owner to add dashboard settings. Until an AI key is configured, chat moderation and Ask fail closed and ball-data commentary templates remain visible. Redis, PWA, and notifications are not implemented. An isolated [Cloudflare infrastructure spike](https://krikbuzz-live-spike.abdulmuveed.workers.dev) is also public, but it contains only sample balls and health/replay endpoints—not the Krikbuzz Live UI or full API. Do not use real personal data or production credentials.
 
 ## Requirements
 
@@ -60,11 +60,11 @@ The frontend API base defaults to `http://localhost:5120`. For another API URL, 
 
 ## Temporary Render deployment
 
-The root `render.yaml` describes a free Render web service and PostgreSQL database in Singapore. The Docker image serves the React UI and ASP.NET API from one HTTPS origin; it keeps the existing .NET backend and uses the Render database connection securely.
+The root `render.yaml` describes the Free Render web service and PostgreSQL database in Singapore. The Docker image serves the React UI and ASP.NET API from one HTTPS origin; it keeps the existing .NET backend and uses the Render database connection securely. The live demo is [krikbuzz-live-ajc0.onrender.com](https://krikbuzz-live-ajc0.onrender.com).
 
-To deploy, connect this repository to Render and create a Blueprint from `render.yaml`. Keep both resources on the Free plan and do not add a payment method if you want to avoid billing; if the dashboard requires payment details or shows a paid plan, stop and review before continuing. Render generates the JWT secret and wires the database connection. Enter the bootstrap admin email/password and AI provider settings as dashboard secrets, not in this repository. The web service is ready when `/api/health` returns `{"status":"ok"}`.
+The Blueprint was created from the public repository URL, so pushes do not automatically deploy; use Render's Manual sync after future changes. Both resources are on the Free plan, and no payment details were entered. Render generated the JWT secret and wired the database connection. The owner must add the bootstrap admin email/password and AI provider key, endpoint, and models through the Render dashboard—not this repository—to enable admin-only actions, Ask the match, and AI chat moderation. The service health endpoint returns `{"status":"ok"}`.
 
-This is suitable only as a temporary demo host: Render may sleep the web service after 15 minutes without inbound traffic and take about a minute to wake it. The live simulator pauses while the service sleeps. Free Render PostgreSQL has a 1 GB limit and expires after 30 days. See [Render Free limitations](https://render.com/docs/free).
+This is suitable only as a temporary demo host: Render may sleep the web service after 15 minutes without inbound traffic and take about a minute to wake it. A cold start can delay WebSocket connections; wait for the service to wake before running the load check. The live simulator pauses while the service sleeps. Free Render PostgreSQL has a 1 GB limit and expires after 30 days. See [Render Free limitations](https://render.com/docs/free).
 
 ## Oracle Cloud VM deployment
 
@@ -137,7 +137,7 @@ The API test project covers scorecards, prediction scoring, fan-out, grounded qu
 - Local mock-provider integration — Ask returned the stored top-scorer fact; commentary arrived after the ball event; allowed chat was broadcast, abusive chat returned HTTP 422, and the sixth request returned HTTP 429. Without an AI key, Ask/moderation return HTTP 503 while live ball delivery continues.
 - Gemini provider smoke test — using the locally configured key through Gemini's OpenAI-compatible endpoint, a sample commentary batch returned six JSON entries in order (253 prompt and 97 completion tokens); Ask selected the supplied `topScorer` fact; moderation allowed a neutral message and blocked a mild harassing one (210 tokens total for those three calls). This tested the provider contract directly, not the full API endpoints. The AI Studio dashboard shows Gemini 3.5 Flash-Lite limits of 15 RPM, 250,000 TPM, and 500 RPD. The current per-over cadence needs about 5,143 commentary requests/day, so this Free quota cannot support it (before Ask/moderation). A full-payload 78-delivery batch returned 78 JSON lines in 2.82 seconds (6,574 prompt and 840 completion tokens), but one line exceeded the eight-word prompt target. At that batch size, usage would be about 396 requests/day with commentary delayed by up to roughly 3.6 minutes, leaving 104 daily requests for Ask, moderation, and retries. This is a single successful sample, not a production-ready alternative; an earlier compact-batch attempt returned HTTP 503 before succeeding on retry. See the [AI Studio rate-limit dashboard](https://aistudio.google.com/rate-limit?timeRange=last-28-days); limits are project-specific.
 - `dotnet build .\KrikbuzzLive.sln` and `npm --prefix .\frontend run build` — passed.
-- The repeatable 50-client WebSocket timing script is available; run it on the deployed environment and record the results before claiming the one-second target has been met there.
+- Render live WebSocket check — 50 connected clients received five consecutive balls; maximum measured delay was 184 ms. The first check ran during cold start and hit the script's five-second connection timeout; after the service warmed, the full check passed.
 
 ## AI usage log
 
