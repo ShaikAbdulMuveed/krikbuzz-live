@@ -85,11 +85,11 @@ public static class PredictionMarketService
             cancellationToken);
         var runs = await db.Balls
             .Where(ball => ball.MatchId == matchId && ball.Innings == last.Innings)
-            .SumAsync(ball => ball.TotalRuns, cancellationToken);
+            .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken);
         var target = last.Innings % 2 == 0
             ? await db.Balls
                 .Where(ball => ball.MatchId == matchId && ball.Innings == last.Innings - 1)
-                .SumAsync(ball => ball.TotalRuns, cancellationToken) + 1
+                .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken) + 1
             : (int?)null;
         var legal = (last.Over - 1) * 6 + (last.LegalDelivery ? last.BallInOver : last.BallInOver - 1);
         if (CricketInningsRules.IsComplete(legal, wickets, runs, target)) return (last.Innings + 1, 1);

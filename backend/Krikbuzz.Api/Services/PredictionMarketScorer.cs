@@ -93,7 +93,7 @@ public static class PredictionMarketScorer
             .Where(ball =>
                 ball.MatchId == completedBall.MatchId
                 && ball.Innings == completedBall.Innings - 1)
-            .SumAsync(ball => ball.TotalRuns, cancellationToken);
+            .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken);
         var secondRuns = secondInnings.Sum(ball => ball.TotalRuns);
         var winner = secondRuns > firstRuns
             ? completedBall.AwayTeam
