@@ -18,6 +18,7 @@ public sealed class OpenAiCompatibleChatCompletionClientTests
         var client = CreateClient(handler);
 
         var completion = await client.CompleteAsync(
+            AiFeature.Ask,
             "test-model",
             "Select a fact.",
             "What is the score?",
@@ -40,6 +41,7 @@ public sealed class OpenAiCompatibleChatCompletionClientTests
 
         var exception = await Assert.ThrowsAsync<AiProviderException>(() =>
             client.CompleteAsync(
+                AiFeature.Ask,
                 "test-model",
                 "system",
                 "user",
@@ -56,6 +58,7 @@ public sealed class OpenAiCompatibleChatCompletionClientTests
 
         var exception = await Assert.ThrowsAsync<AiProviderException>(() =>
             client.CompleteAsync(
+                AiFeature.Ask,
                 "test-model",
                 "system",
                 "user",
@@ -65,14 +68,82 @@ public sealed class OpenAiCompatibleChatCompletionClientTests
         Assert.False(exception.Retryable);
     }
 
-    private static OpenAiCompatibleChatCompletionClient CreateClient(StubHandler handler)
+    [Fact]
+    public async Task CompleteAsyncUsesFeatureSpecificProviderWhenConfigured()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
+        var handler = new StubHandler(
+            HttpStatusCode.OK,
+            """{"choices":[{"message":{"content":"{}"}}]}""");
+        var client = CreateClient(
+            handler,
+            new Dictionary<string, string?>
             {
-                ["AI:ApiKey"] = "unit-test-key",
-                ["AI:ChatCompletionsEndpoint"] = "https://provider.test/v1/chat/completions"
-            })
+                ["AI:Commentary:ApiKey"] = "commentary-key",
+                ["AI:Commentary:ChatCompletionsEndpoint"] =
+                    "https://commentary-provider.test/v1/chat/completions"
+            });
+
+        await client.CompleteAsync(
+            AiFeature.Commentary,
+            "commentary-model",
+            "system",
+            "user",
+            jsonMode: true,
+            CancellationToken.None);
+
+        Assert.Equal("Bearer commentary-key", handler.Authorization);
+        Assert.Equal(
+            "https://commentary-provider.test/v1/chat/completions",
+            handler.RequestUri?.ToString());
+    }
+
+    [Fact]
+    public async Task CompleteAsyncFallsBackToSharedKeyWhenFeatureEndpointIsConfigured()
+    {
+        var handler = new StubHandler(
+            HttpStatusCode.OK,
+            """{"choices":[{"message":{"content":"{}"}}]}""");
+        var client = CreateClient(
+            handler,
+            new Dictionary<string, string?>
+            {
+                ["AI:Commentary:ChatCompletionsEndpoint"] =
+                    "https://commentary-provider.test/v1/chat/completions"
+            });
+
+        await client.CompleteAsync(
+            AiFeature.Commentary,
+            "commentary-model",
+            "system",
+            "user",
+            jsonMode: true,
+            CancellationToken.None);
+
+        Assert.Equal("Bearer unit-test-key", handler.Authorization);
+        Assert.Equal(
+            "https://commentary-provider.test/v1/chat/completions",
+            handler.RequestUri?.ToString());
+    }
+
+    private static OpenAiCompatibleChatCompletionClient CreateClient(
+        StubHandler handler,
+        Dictionary<string, string?>? additionalConfiguration = null)
+    {
+        var values = new Dictionary<string, string?>
+        {
+            ["AI:ApiKey"] = "unit-test-key",
+            ["AI:ChatCompletionsEndpoint"] = "https://provider.test/v1/chat/completions"
+        };
+        if (additionalConfiguration is not null)
+        {
+            foreach (var setting in additionalConfiguration)
+            {
+                values[setting.Key] = setting.Value;
+            }
+        }
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(values)
             .Build();
         return new OpenAiCompatibleChatCompletionClient(
             new HttpClient(handler),
@@ -86,12 +157,15 @@ public sealed class OpenAiCompatibleChatCompletionClientTests
 
         public string? Authorization { get; private set; }
 
+        public Uri? RequestUri { get; private set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
             RequestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
             Authorization = request.Headers.Authorization?.ToString();
+            RequestUri = request.RequestUri;
             return new HttpResponseMessage(statusCode)
             {
                 Content = new StringContent(responseBody, Encoding.UTF8, "application/json")

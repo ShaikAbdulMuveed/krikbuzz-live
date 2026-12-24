@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: krikbuzz-live
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: ASPNETCORE_HTTP_PORTS
+        value: "10000"
+      - key: ConnectionStrings__Krikbuzz
+        fromDatabase:
+          name: krikbuzz-db
+          property: connectionString
+      - key: Jwt__Secret
+        generateValue: true
+      - key: BootstrapAdmin__Email
+        sync: false
+      - key: BootstrapAdmin__Password
+        sync: false
+      - key: AI__ApiKey
+        sync: false
+      - key: AI__ChatCompletionsEndpoint
+        sync: false
+      - key: AI__AskModel
+        sync: false
+      - key: AI__ModerationModel
+        sync: false
+      - key: AI__CommentaryModel
+        sync: false
+
+databases:
+  - name: krikbuzz-db
+    region: singapore
+    plan: free
+    databaseName: krikbuzz_live
+    user: krikbuzz_live

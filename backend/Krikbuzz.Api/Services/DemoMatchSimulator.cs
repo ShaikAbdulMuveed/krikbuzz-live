@@ -110,6 +110,7 @@ public sealed class DemoMatchSimulator(
                 CommentaryStatus = BallCommentaryStatuses.Pending,
                 DeliveredAtUtc = DateTimeOffset.UtcNow
             };
+            ball.Commentary = CommentaryTemplateGenerator.Generate(ball);
 
             var wicketsBeforeDelivery = state.Innings == previous?.Innings
                 ? wicketsFallen

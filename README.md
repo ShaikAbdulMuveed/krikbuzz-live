@@ -9,21 +9,21 @@ Krikbuzz Live is a mobile-first cricket match centre built with React + TypeScri
 | API health, signup/login, JWT roles | Implemented; health, auth, and fan/admin authorization verified locally |
 | Persistent `demo` match and ball simulator | Implemented; complete two-innings T20 cycles, chase targets/results, projected totals and required run rate, rotating distinct international-team fixtures, plus legal-ball extras, free hits, and bowling figures; outcomes and rosters are fictional |
 | Scorecard and sequenced ball history | Implemented; ordering and `since` history verified locally |
-| WebSocket ball fan-out and reconnect replay | Implemented; replay-before-live ordering verified locally; 50-client timing test pending |
+| WebSocket ball fan-out and reconnect replay | Implemented; replay-before-live ordering verified locally; run the included 50-client timing check before deployment |
 | Predictions, scoring, leaderboard | Implemented; one prediction per fan/over, locked at over start, scored after the over or innings ends, leaderboard exposed |
-| Chat persistence, rate limit, AI moderation | Implemented; rate limit and moderation behavior verified with a mock provider; real provider key required for deployment |
-| AI commentary and “Ask the match” | Implemented with grounded fact selection and asynchronous commentary; mock-provider integration verified; real provider key required for deployment |
-| Responsive match-centre UI | Implemented and connected to the API/WebSocket; local browser checks passed |
+| Chat persistence, rate limit, AI moderation | Implemented; app behavior verified with a mock provider and Gemini moderation prompt smoke-tested locally; production quota fit remains unresolved |
+| AI commentary and “Ask the match” | Ball-data template commentary appears with each live delivery; an AI batch replaces it after the over when available. Ask the match remains grounded in stored facts |
+| Responsive match-centre UI | Implemented and connected to the API/WebSocket; includes both active batters, current bowler, current/last-over markers, and last-boundary context |
 | Redis, PWA, notifications | Not implemented |
 
-This is an in-progress project, not a production-ready deployment. Do not use real personal data or production credentials.
+This is an in-progress project, not a production-ready deployment. A public deployment of the full app, real AI-provider configuration, demo credentials, and full-app deployment/load verification are still pending. An isolated [Cloudflare infrastructure spike](https://krikbuzz-live-spike.abdulmuveed.workers.dev) is publicly reachable, but it contains only sample balls and health/replay endpoints—not the Krikbuzz Live UI or full API. Do not use real personal data or production credentials.
 
 ## Requirements
 
 - .NET 10 SDK
 - Node.js 20.19+ and npm
 - PostgreSQL 18 (or a compatible supported PostgreSQL release)
-- An OpenAI-compatible chat-completions provider and API key for moderation, commentary, and Ask the match
+- An OpenAI-compatible chat-completions provider and API key for moderation and Ask the match; AI replacement commentary is optional because ball-data templates remain available
 
 ## Local setup
 
@@ -41,6 +41,8 @@ dotnet user-secrets set "AI:AskModel" "<provider-model-id>" --project .\backend\
 dotnet user-secrets set "AI:CommentaryModel" "<provider-model-id>" --project .\backend\Krikbuzz.Api
 ```
 
+For different providers per feature, optionally override the shared AI key and endpoint with settings such as `AI:Commentary:ApiKey` and `AI:Commentary:ChatCompletionsEndpoint`. Equivalent `AI:Ask:*` and `AI:Moderation:*` settings are supported. Each feature-specific setting falls back to the shared `AI:ApiKey` or `AI:ChatCompletionsEndpoint` when omitted; model IDs remain configured independently with `AI:CommentaryModel`, `AI:AskModel`, and `AI:ModerationModel`. Keep all provider keys in user-secrets or deployment secrets, never in the repository.
+
 The API applies EF Core migrations and seeds the `demo` match on startup. Start it with:
 
 ```powershell
@@ -55,6 +57,47 @@ npm --prefix .\frontend run dev
 ```
 
 The frontend API base defaults to `http://localhost:5120`. For another API URL, copy `frontend\.env.example` to `frontend\.env` and set `VITE_API_BASE_URL`. Never commit credentials or populated environment files.
+
+## Temporary Render deployment
+
+The root `render.yaml` describes a free Render web service and PostgreSQL database in Singapore. The Docker image serves the React UI and ASP.NET API from one HTTPS origin; it keeps the existing .NET backend and uses the Render database connection securely.
+
+To deploy, connect this repository to Render and create a Blueprint from `render.yaml`. Keep both resources on the Free plan and do not add a payment method if you want to avoid billing; if the dashboard requires payment details or shows a paid plan, stop and review before continuing. Render generates the JWT secret and wires the database connection. Enter the bootstrap admin email/password and AI provider settings as dashboard secrets, not in this repository. The web service is ready when `/api/health` returns `{"status":"ok"}`.
+
+This is suitable only as a temporary demo host: Render may sleep the web service after 15 minutes without inbound traffic and take about a minute to wake it. The live simulator pauses while the service sleeps. Free Render PostgreSQL has a 1 GB limit and expires after 30 days. See [Render Free limitations](https://render.com/docs/free).
+
+## Oracle Cloud VM deployment
+
+The Oracle deployment package runs the existing ASP.NET Core API, serves the built React UI from the same origin, and stores PostgreSQL data in a persistent Docker volume. The app binds only to `127.0.0.1:8080`; use an HTTPS reverse proxy or Cloudflare Tunnel for public access rather than exposing the container port directly.
+
+On an Oracle Cloud Always Free Linux VM, install Docker Engine with the Compose plugin, clone this repository using your own authorized GitHub access, then create the deployment environment file:
+
+```bash
+cp deploy/oracle/.env.example deploy/oracle/.env
+openssl rand -hex 32
+```
+
+Set distinct generated secrets for `POSTGRES_PASSWORD` and `JWT_SECRET` in `deploy/oracle/.env`. Set the bootstrap admin credentials. To enable Ask the match and AI moderation, also set the provider API key, chat-completions endpoint, and the Ask/moderation model IDs. Keep this file private; it is ignored by Git and Docker build context.
+
+Start the app and database from the repository root:
+
+```bash
+docker compose --env-file deploy/oracle/.env -f deploy/oracle/compose.yaml up -d --build
+```
+
+The app applies database migrations on startup. It is reachable only from the VM at `http://127.0.0.1:8080`; check `http://127.0.0.1:8080/api/health`. For a temporary HTTPS URL without a domain, run Cloudflare Tunnel on the VM with `cloudflared tunnel --url http://127.0.0.1:8080` and keep that process running. A Quick Tunnel URL is temporary and changes if the tunnel is recreated; use a named tunnel and a domain you control for a stable URL.
+
+Oracle Always Free capacity and account eligibility are not guaranteed. Stay within the Always Free resource limits, and check Oracle's current account and billing terms before provisioning. This repository change prepares the container deployment; it does not create an Oracle account or deploy resources.
+
+## WebSocket fan-out check
+
+With the API and persistent demo simulator running, use Node.js 22.4+ (for its built-in WebSocket client) to connect 50 local clients, observe five new balls, and check that every connected client receives each measured ball within one second:
+
+```powershell
+node .\scripts\websocket-load-test.mjs
+```
+
+The app itself requires Node.js 20.19+; the standalone load-test script requires Node.js 22.4+ for its built-in WebSocket client. The script defaults to `http://localhost:5120`, match `demo`, 50 clients, 5 balls, and a 1000 ms latency limit. It uses the health response's `X-Server-Time-Ms` header to compensate for client/server clock skew. Options can be set as `--url=http://localhost:5120`, `--match=demo`, `--clients=50`, `--balls=5`, and `--max-latency-ms=1000`. Only run this check against an environment you own or are authorized to test. A successful local run does not replace a test on the deployed link.
 
 ## API contract implemented so far
 
@@ -81,14 +124,20 @@ The API test project covers scorecards, prediction scoring, fan-out, grounded qu
 
 ## Validation log
 
-- `dotnet test .\KrikbuzzLive.sln` — passed (67 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, and bowling figures.
+- `dotnet test .\KrikbuzzLive.sln` — passed (92 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, live scorecard details, PostgreSQL URI normalization, bowling figures, batched commentary validation, feature-specific AI provider routing, and template fallback behavior.
 - Local simulator timing check — two consecutive deliveries were persisted 2.79 seconds apart.
 - Local migration check — new bowler, dismissal, completed-run, and free-hit fields loaded from PostgreSQL successfully.
 - Local API integration checks — passed for health, signup/login, fan/admin authorization, sequenced history, admin simulation, prediction creation/duplicate rejection, leaderboard, and WebSocket replay-before-live ordering.
 - Browser check — match centre loaded, the live sequence advanced over WebSocket, and the 375px mobile viewport had no horizontal overflow.
+- Scorecard browser checks — live batter and over figures updated; replay included scorecard details; desktop and narrow mobile layouts had no horizontal overflow.
+- Local WebSocket load check — 50 connected clients received the same five consecutive ball events; maximum measured receipt delay was 34 ms. This is a local check, not a deployed-link performance claim.
+- Cloudflare infrastructure spike — health, 2.8-second simulator cadence, ordered replay, and 50-client WebSocket fan-out passed remotely; maximum measured delay was 194.5 ms. This is not a deployment of the full app.
+- Workers AI check — a one-call-per-ball Llama 3.3 test used 6.221 Neurons and is not viable on the Free allocation. Six-delivery Granite 4.0 H Micro batches returned six lines in some samples, but compact prompts also produced unsupported embellishment or truncated JSON; the sequence-keyed prompt ignored the requested object shape. A follow-up sequence-prefixed JSON-array format preserved all six sequence IDs in a compact sample (1.672 Neurons), but the production-shaped payload cost 2.389 Neurons per six deliveries, projecting to about 12,287 Neurons/day at the current cadence—above the 10,000 daily Free allowance. The model also echoed the literal `text` placeholder and exceeded the requested brevity. A compact tuple trial returned only one commentary item for six deliveries, and a 12-delivery batch was truncated. The backend now supports per-feature provider endpoints, but Cloudflare is not configured for production commentary and the validated commentary format remains unchanged; sustainable Free-tier usage is unverified.
 - Chat checks — the configured 5-per-10-second limit returned HTTP 429 on the sixth request; without an AI provider key, moderation correctly fails closed with HTTP 503.
 - Local mock-provider integration — Ask returned the stored top-scorer fact; commentary arrived after the ball event; allowed chat was broadcast, abusive chat returned HTTP 422, and the sixth request returned HTTP 429. Without an AI key, Ask/moderation return HTTP 503 while live ball delivery continues.
+- Gemini provider smoke test — using the locally configured key through Gemini's OpenAI-compatible endpoint, a sample commentary batch returned six JSON entries in order (253 prompt and 97 completion tokens); Ask selected the supplied `topScorer` fact; moderation allowed a neutral message and blocked a mild harassing one (210 tokens total for those three calls). This tested the provider contract directly, not the full API endpoints. The AI Studio dashboard shows Gemini 3.5 Flash-Lite limits of 15 RPM, 250,000 TPM, and 500 RPD. The current per-over cadence needs about 5,143 commentary requests/day, so this Free quota cannot support it (before Ask/moderation). A full-payload 78-delivery batch returned 78 JSON lines in 2.82 seconds (6,574 prompt and 840 completion tokens), but one line exceeded the eight-word prompt target. At that batch size, usage would be about 396 requests/day with commentary delayed by up to roughly 3.6 minutes, leaving 104 daily requests for Ask, moderation, and retries. This is a single successful sample, not a production-ready alternative; an earlier compact-batch attempt returned HTTP 503 before succeeding on retry. See the [AI Studio rate-limit dashboard](https://aistudio.google.com/rate-limit?timeRange=last-28-days); limits are project-specific.
 - `dotnet build .\KrikbuzzLive.sln` and `npm --prefix .\frontend run build` — passed.
+- The repeatable 50-client WebSocket timing script is available; run it on the deployed environment and record the results before claiming the one-second target has been met there.
 
 ## AI usage log
 

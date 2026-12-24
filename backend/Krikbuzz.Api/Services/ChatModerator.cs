@@ -20,6 +20,7 @@ public sealed class ChatModerator(
         try
         {
             content = await aiClient.CompleteAsync(
+                AiFeature.Moderation,
                 model,
                 "Moderate the user's cricket chat message. Block harassment, hate, threats, and explicit abuse. Return only JSON: {\"allowed\":true} or {\"allowed\":false}.",
                 text,

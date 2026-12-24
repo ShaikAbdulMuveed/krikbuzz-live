@@ -18,6 +18,8 @@ if (string.IsNullOrWhiteSpace(connectionString))
         "Configure the PostgreSQL connection using ConnectionStrings:Krikbuzz.");
 }
 
+connectionString = PostgresConnectionStringNormalizer.Normalize(connectionString);
+
 var jwtSecret = builder.Configuration["Jwt:Secret"];
 if (string.IsNullOrWhiteSpace(jwtSecret) || Encoding.UTF8.GetByteCount(jwtSecret) < 32)
 {
@@ -87,6 +89,10 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+var frontendIndexPath = app.Environment.WebRootPath is { } webRootPath
+    ? Path.Combine(webRootPath, "index.html")
+    : null;
+var servesFrontend = frontendIndexPath is not null && File.Exists(frontendIndexPath);
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
@@ -147,6 +153,12 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+if (servesFrontend)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
+
 app.UseRouting();
 app.UseCors("Frontend");
 app.UseWebSockets();
@@ -154,6 +166,24 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();
+
+if (servesFrontend)
+{
+    app.MapFallback(async context =>
+    {
+        var path = context.Request.Path;
+        if (path.StartsWithSegments("/api")
+            || path.StartsWithSegments("/ws")
+            || Path.HasExtension(path.Value))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        context.Response.ContentType = "text/html";
+        await context.Response.SendFileAsync(frontendIndexPath!);
+    });
+}
 
 app.Run();
 

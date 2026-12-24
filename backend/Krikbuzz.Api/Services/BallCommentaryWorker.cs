@@ -10,6 +10,7 @@ public sealed class BallCommentaryWorker(
     BallFanout fanout,
     ILogger<BallCommentaryWorker> logger) : BackgroundService
 {
+    private const int LegalBallsPerOver = 6;
     private const int MaxAttempts = 5;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -18,7 +19,7 @@ public sealed class BallCommentaryWorker(
 
         while (!stoppingToken.IsCancellationRequested)
         {
-            var processed = await ProcessNextDeliveryAsync(stoppingToken);
+            var processed = await ProcessNextOverAsync(stoppingToken);
             if (!processed)
             {
                 await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
@@ -38,7 +39,7 @@ public sealed class BallCommentaryWorker(
                 cancellationToken);
     }
 
-    private async Task<bool> ProcessNextDeliveryAsync(CancellationToken cancellationToken)
+    private async Task<bool> ProcessNextOverAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var services = scope.ServiceProvider;
@@ -55,50 +56,112 @@ public sealed class BallCommentaryWorker(
             return false;
         }
 
-        ball.CommentaryStatus = BallCommentaryStatuses.Processing;
-        ball.CommentaryAttempts++;
+        var overBalls = await db.Balls
+            .Where(candidate =>
+                candidate.MatchId == ball.MatchId
+                && candidate.Innings == ball.Innings
+                && candidate.Over == ball.Over)
+            .OrderBy(candidate => candidate.Seq)
+            .ToListAsync(cancellationToken);
+        var hasLaterOver = await db.Balls.AnyAsync(candidate =>
+            candidate.MatchId == ball.MatchId
+            && (candidate.Innings > ball.Innings
+                || (candidate.Innings == ball.Innings && candidate.Over > ball.Over)),
+            cancellationToken);
+        if (!IsOverReady(overBalls, hasLaterOver))
+        {
+            return false;
+        }
+
+        var batch = overBalls
+            .Where(candidate =>
+                candidate.CommentaryStatus == BallCommentaryStatuses.Pending
+                && (candidate.CommentaryRetryAfterUtc == null || candidate.CommentaryRetryAfterUtc <= now))
+            .ToArray();
+        if (batch.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var delivery in batch)
+        {
+            delivery.CommentaryStatus = BallCommentaryStatuses.Processing;
+            delivery.CommentaryAttempts++;
+        }
+
         await db.SaveChangesAsync(cancellationToken);
 
-        string commentary;
+        IReadOnlyList<string> commentaries;
         try
         {
             var generator = services.GetRequiredService<AiCommentaryGenerator>();
-            commentary = await generator.GenerateAsync(BallResponse.From(ball), cancellationToken);
+            commentaries = await generator.GenerateBatchAsync(
+                batch.Select(BallResponse.From).ToArray(),
+                cancellationToken);
         }
         catch (AiProviderException exception)
         {
-            var shouldRetry = exception.Retryable && ball.CommentaryAttempts < MaxAttempts;
-            ball.CommentaryStatus = shouldRetry
-                ? BallCommentaryStatuses.Pending
-                : BallCommentaryStatuses.Failed;
-            ball.CommentaryRetryAfterUtc = shouldRetry
-                ? DateTimeOffset.UtcNow.AddSeconds(Math.Pow(2, ball.CommentaryAttempts))
-                : null;
+            foreach (var delivery in batch)
+            {
+                ApplyFailureState(delivery, exception, DateTimeOffset.UtcNow);
+            }
+
             await db.SaveChangesAsync(cancellationToken);
 
-            if (shouldRetry)
+            if (batch.Any(delivery => delivery.CommentaryStatus == BallCommentaryStatuses.Pending))
             {
                 logger.LogWarning(
                     exception,
-                    "Commentary generation failed for ball {Seq}; retry {Attempt} is scheduled.",
-                    ball.Seq,
-                    ball.CommentaryAttempts);
+                    "AI commentary batch failed for {MatchId}, innings {Innings}, over {Over}; template commentary remains available while a retry is scheduled.",
+                    ball.MatchId,
+                    ball.Innings,
+                    ball.Over);
             }
             else
             {
-                logger.LogError(exception, "Commentary generation failed for ball {Seq}.", ball.Seq);
+                logger.LogError(
+                    exception,
+                    "AI commentary batch failed for {MatchId}, innings {Innings}, over {Over}; template commentary remains available.",
+                    ball.MatchId,
+                    ball.Innings,
+                    ball.Over);
             }
 
             return true;
         }
 
-        ball.Commentary = commentary;
-        ball.CommentaryStatus = BallCommentaryStatuses.Completed;
-        ball.CommentaryRetryAfterUtc = null;
+        for (var index = 0; index < batch.Length; index++)
+        {
+            batch[index].Commentary = commentaries[index];
+            batch[index].CommentaryStatus = BallCommentaryStatuses.Completed;
+            batch[index].CommentaryRetryAfterUtc = null;
+        }
+
         await db.SaveChangesAsync(cancellationToken);
-        fanout.PublishCommentary(
-            ball.MatchId,
-            new CommentarySocketMessage("commentary", ball.Seq, commentary));
+        for (var index = 0; index < batch.Length; index++)
+        {
+            fanout.PublishCommentary(
+                ball.MatchId,
+                new CommentarySocketMessage("commentary", batch[index].Seq, commentaries[index]));
+        }
+
         return true;
+    }
+
+    internal static bool IsOverReady(IReadOnlyCollection<BallDelivery> overBalls, bool hasLaterOver) =>
+        overBalls.Count(delivery => delivery.LegalDelivery) >= LegalBallsPerOver || hasLaterOver;
+
+    internal static void ApplyFailureState(
+        BallDelivery delivery,
+        AiProviderException exception,
+        DateTimeOffset now)
+    {
+        var shouldRetry = exception.Retryable && delivery.CommentaryAttempts < MaxAttempts;
+        delivery.CommentaryStatus = shouldRetry
+            ? BallCommentaryStatuses.Pending
+            : BallCommentaryStatuses.Failed;
+        delivery.CommentaryRetryAfterUtc = shouldRetry
+            ? now.AddSeconds(Math.Pow(2, delivery.CommentaryAttempts))
+            : null;
     }
 }

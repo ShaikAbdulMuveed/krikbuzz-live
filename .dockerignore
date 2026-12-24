@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+**/bin
+**/obj
+**/node_modules
+**/dist
+backend/Krikbuzz.Api.Tests
+cloudflare-spike

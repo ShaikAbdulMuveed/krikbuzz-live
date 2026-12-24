@@ -1,0 +1,16 @@
+{
+  "name": "krikbuzz-cloudflare-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "check": "node scripts/check-cadence.mjs",
+    "replay": "node scripts/check-websocket-replay.mjs",
+    "load": "node ..\\scripts\\websocket-load-test.mjs --url=http://127.0.0.1:8787 --clients=50 --balls=5",
+    "typecheck": "wrangler types && tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

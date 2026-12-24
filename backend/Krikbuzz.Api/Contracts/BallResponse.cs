@@ -22,7 +22,8 @@ public sealed record BallResponse(
     string? DismissedBatterName = null,
     bool IsFreeHit = false,
     string HomeTeam = "",
-    string AwayTeam = "")
+    string AwayTeam = "",
+    string? CommentarySource = null)
 {
     public static BallResponse From(BallDelivery ball) => new(
         ball.Seq,
@@ -44,5 +45,10 @@ public sealed record BallResponse(
         ball.DismissedBatterName,
         ball.IsFreeHit,
         ball.HomeTeam,
-        ball.AwayTeam);
+        ball.AwayTeam,
+        ball.Commentary is null
+            ? null
+            : ball.CommentaryStatus == BallCommentaryStatuses.Completed
+                ? "ai"
+                : "template");
 }

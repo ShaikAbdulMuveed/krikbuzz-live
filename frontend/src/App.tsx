@@ -91,6 +91,10 @@ function isMatchEvent(value: unknown): value is MatchEvent {
       && typeof value.isFreeHit === 'boolean'
       && typeof value.legalDelivery === 'boolean'
       && (value.commentary === null || typeof value.commentary === 'string')
+      && (value.commentarySource === undefined
+        || value.commentarySource === null
+        || value.commentarySource === 'ai'
+        || value.commentarySource === 'template')
       && (value.lastCompletedOver === undefined
         || value.lastCompletedOver === null
         || isOverSummary(value.lastCompletedOver))
@@ -101,7 +105,9 @@ function isMatchEvent(value: unknown): value is MatchEvent {
   }
 
   if (value.type === 'commentary') {
-    return typeof value.seq === 'number' && typeof value.commentary === 'string'
+    return typeof value.seq === 'number'
+      && typeof value.commentary === 'string'
+      && (value.source === undefined || value.source === 'ai' || value.source === 'template')
   }
 
   if (value.type === 'chat') {
@@ -387,7 +393,7 @@ function App() {
   const [showStickyScorebar, setShowStickyScorebar] = useState(false)
   const lastSeqRef = useRef(0)
   const scoredSeqRef = useRef(0)
-  const pendingCommentariesRef = useRef(new Map<number, string>())
+  const pendingCommentariesRef = useRef(new Map<number, { commentary: string; source: 'ai' | 'template' }>())
   const scorecardRef = useRef<HTMLDivElement>(null)
   const askQuestionRef = useRef<HTMLInputElement>(null)
   const askLauncherRef = useRef<HTMLButtonElement>(null)
@@ -527,11 +533,17 @@ function App() {
 
         if (message.type === 'ball') {
           lastSeqRef.current = Math.max(lastSeqRef.current, message.seq)
-          const commentary = pendingCommentariesRef.current.get(message.seq)
-          if (commentary) pendingCommentariesRef.current.delete(message.seq)
+          const pendingCommentary = pendingCommentariesRef.current.get(message.seq)
+          if (pendingCommentary) pendingCommentariesRef.current.delete(message.seq)
           setBalls((current) => mergeBall(
             current,
-            commentary ? { ...message, commentary } : message,
+            pendingCommentary
+              ? {
+                  ...message,
+                  commentary: pendingCommentary.commentary,
+                  commentarySource: pendingCommentary.source,
+                }
+              : message,
           ))
           if (message.seq > scoredSeqRef.current) {
             scoredSeqRef.current = message.seq
@@ -551,13 +563,14 @@ function App() {
             return updated
           })
         } else if (message.type === 'commentary') {
+          const source = message.source ?? 'ai'
           setBalls((current) => {
             if (!current.some((ball) => ball.seq === message.seq)) {
-              pendingCommentariesRef.current.set(message.seq, message.commentary)
+              pendingCommentariesRef.current.set(message.seq, { commentary: message.commentary, source })
               return current
             }
             return current.map((ball) => ball.seq === message.seq
-              ? { ...ball, commentary: message.commentary }
+              ? { ...ball, commentary: message.commentary, commentarySource: source }
               : ball)
           })
         } else if (message.type === 'chat') {
@@ -1067,6 +1080,11 @@ function App() {
                       </div>
                       {latestBall.isFreeHit && <span className="free-hit-tag">FREE HIT</span>}
                       <p>{latestBall.commentary ?? 'The next delivery is on its way…'}</p>
+                      {latestBall.commentarySource && (
+                        <span className="commentary-source">
+                          {latestBall.commentarySource === 'template' ? 'BALL-DATA TEMPLATE' : 'AI COMMENTARY'}
+                        </span>
+                      )}
                     </div>
                   )}
                   <ol className="ball-list" aria-live="polite" aria-relevant="additions text">
@@ -1085,7 +1103,16 @@ function App() {
                             {ball.isFreeHit ? ' · Free hit' : ''}
                             {ball.extraType ? ` · ${ball.extraType}` : ''}
                           </span>
-                          {ball.commentary && <p>{ball.commentary}</p>}
+                          {ball.commentary && (
+                            <>
+                              <p>{ball.commentary}</p>
+                              {ball.commentarySource && (
+                                <span className="commentary-source">
+                                  {ball.commentarySource === 'template' ? 'BALL-DATA TEMPLATE' : 'AI COMMENTARY'}
+                                </span>
+                              )}
+                            </>
+                          )}
                         </div>
                         <time dateTime={ball.deliveredAtUtc}>{formatTime(ball.deliveredAtUtc)}</time>
                       </li>

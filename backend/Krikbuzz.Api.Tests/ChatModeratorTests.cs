@@ -44,6 +44,7 @@ public sealed class ChatModeratorTests
     private sealed class StubAiClient(string completion) : IAiChatCompletionClient
     {
         public Task<string> CompleteAsync(
+            AiFeature feature,
             string model,
             string systemPrompt,
             string userPrompt,

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Krikbuzz.Api.Controllers;
@@ -7,5 +8,10 @@ namespace Krikbuzz.Api.Controllers;
 public sealed class HealthController : ControllerBase
 {
     [HttpGet]
-    public IActionResult Get() => Ok(new { status = "ok" });
+    public IActionResult Get()
+    {
+        Response.Headers["X-Server-Time-Ms"] =
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
+        return Ok(new { status = "ok" });
+    }
 }

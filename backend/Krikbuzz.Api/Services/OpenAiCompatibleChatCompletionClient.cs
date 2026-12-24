@@ -12,16 +12,20 @@ public sealed class OpenAiCompatibleChatCompletionClient(
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<string> CompleteAsync(
+        AiFeature feature,
         string model,
         string systemPrompt,
         string userPrompt,
         bool jsonMode,
         CancellationToken cancellationToken)
     {
-        var apiKey = configuration["AI:ApiKey"];
+        var featureConfiguration = configuration.GetSection($"AI:{feature}");
+        var apiKey = GetFeatureValue(featureConfiguration["ApiKey"]) ?? configuration["AI:ApiKey"];
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            throw new AiProviderException("AI:ApiKey is not configured.", retryable: false);
+            throw new AiProviderException(
+                $"AI:{feature}:ApiKey or AI:ApiKey is not configured.",
+                retryable: false);
         }
 
         if (string.IsNullOrWhiteSpace(model))
@@ -29,7 +33,8 @@ public sealed class OpenAiCompatibleChatCompletionClient(
             throw new AiProviderException("The AI model is not configured.", retryable: false);
         }
 
-        var endpoint = configuration["AI:ChatCompletionsEndpoint"]
+        var endpoint = GetFeatureValue(featureConfiguration["ChatCompletionsEndpoint"])
+            ?? configuration["AI:ChatCompletionsEndpoint"]
             ?? "https://api.groq.com/openai/v1/chat/completions";
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var endpointUri)
             || endpointUri.Scheme is not ("http" or "https"))
@@ -123,4 +128,7 @@ public sealed class OpenAiCompatibleChatCompletionClient(
             }
         }
     }
+
+    private static string? GetFeatureValue(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value;
 }

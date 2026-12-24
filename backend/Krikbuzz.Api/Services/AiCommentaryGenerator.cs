@@ -9,16 +9,23 @@ public sealed class AiCommentaryGenerator(
     IConfiguration configuration)
 {
     private const string SystemPrompt =
-        "Write one concise line of cricket commentary using only the supplied delivery fields. " +
+        "Write one concise line per delivery, in input sequence order, using only supplied delivery fields. " +
         "Use supplied bowler, free-hit, and dismissal details exactly when present. " +
         "Do not infer shot type, field placement, intent, or match context. " +
-        "Do not add statistics or events that are not in the data.";
+        "Do not add statistics or events. Return JSON with a `commentary` array containing exactly one " +
+        "string per delivery. Keep each line to at most eight words.";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public async Task<string> GenerateAsync(BallResponse ball, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<string>> GenerateBatchAsync(
+        IReadOnlyList<BallResponse> balls,
+        CancellationToken cancellationToken)
     {
-        var model = configuration["AI:CommentaryModel"];
-        var delivery = new
+        if (balls.Count == 0)
+        {
+            throw new ArgumentException("At least one delivery is required.", nameof(balls));
+        }
+
+        var deliveries = balls.Select(ball => new
         {
             ball.Seq,
             ball.Innings,
@@ -36,21 +43,52 @@ public sealed class AiCommentaryGenerator(
             ball.DismissedBatterName,
             ball.IsFreeHit,
             ball.LegalDelivery
-        };
+        });
         var content = await aiClient.CompleteAsync(
-            model ?? string.Empty,
+            AiFeature.Commentary,
+            configuration["AI:CommentaryModel"] ?? string.Empty,
             SystemPrompt,
-            JsonSerializer.Serialize(delivery, JsonOptions),
-            jsonMode: false,
+            JsonSerializer.Serialize(new { deliveries }, JsonOptions),
+            jsonMode: true,
             cancellationToken);
-        var commentary = Regex.Replace(content, @"\s+", " ").Trim();
-        if (commentary.Length is 0 or > 500)
+
+        CommentaryResponse? response;
+        try
+        {
+            response = JsonSerializer.Deserialize<CommentaryResponse>(content, JsonOptions);
+        }
+        catch (JsonException exception)
         {
             throw new AiProviderException(
-                "The commentary model returned an empty or overlong line.",
+                "The commentary model returned invalid batch JSON.",
+                retryable: false,
+                exception);
+        }
+
+        var lines = response?.Commentary;
+        if (lines is null || lines.Length != balls.Count)
+        {
+            throw new AiProviderException(
+                "The commentary model must return one line per delivery.",
                 retryable: false);
         }
 
-        return commentary;
+        var normalizedLines = new string[lines.Length];
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var line = Regex.Replace(lines[index] ?? string.Empty, @"\s+", " ").Trim();
+            if (line.Length is 0 or > 500)
+            {
+                throw new AiProviderException(
+                    "The commentary model returned an empty or overlong line.",
+                    retryable: false);
+            }
+
+            normalizedLines[index] = line;
+        }
+
+        return normalizedLines;
     }
+
+    private sealed record CommentaryResponse(string?[]? Commentary);
 }

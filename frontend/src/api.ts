@@ -1,7 +1,13 @@
-export const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5120')
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL
+
+export const API_BASE = (
+  configuredApiBase ?? (import.meta.env.DEV ? 'http://localhost:5120' : '')
+)
   .replace(/\/+$/, '')
 
-export const WS_BASE = API_BASE.replace(/^http/, 'ws')
+export const WS_BASE = API_BASE
+  ? API_BASE.replace(/^http/, 'ws')
+  : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`
 
 export interface Scorecard {
   innings: number
@@ -107,8 +113,11 @@ export interface Ball {
   isFreeHit: boolean
   legalDelivery: boolean
   commentary: string | null
+  commentarySource?: CommentarySource | null
   deliveredAtUtc: string
 }
+
+export type CommentarySource = 'ai' | 'template'
 
 export interface BallEvent extends Ball {
   type: 'ball'
@@ -120,6 +129,7 @@ export interface CommentaryEvent {
   type: 'commentary'
   seq: number
   commentary: string
+  source?: CommentarySource
 }
 
 export interface ChatMessage {

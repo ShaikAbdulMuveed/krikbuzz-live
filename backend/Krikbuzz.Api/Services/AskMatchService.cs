@@ -45,6 +45,7 @@ public sealed class AskMatchService(
         var systemPrompt = $"{SystemPrompt} Allowed keys: {allowedKeys}.";
         var model = configuration["AI:AskModel"];
         var selection = await aiClient.CompleteAsync(
+            AiFeature.Ask,
             model ?? string.Empty,
             systemPrompt,
             $"Question: {question}\nAvailable facts: {JsonSerializer.Serialize(relevantFacts, JsonOptions)}",
