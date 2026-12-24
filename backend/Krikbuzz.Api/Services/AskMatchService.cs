@@ -8,7 +8,8 @@ namespace Krikbuzz.Api.Services;
 public sealed class AskMatchService(
     MatchDbContext db,
     IAiChatCompletionClient aiClient,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    ILogger<AskMatchService> logger)
 {
     private const string SystemPrompt =
         "You route questions to stored cricket facts. Return only JSON with a single property named fact. " +
@@ -44,14 +45,25 @@ public sealed class AskMatchService(
         var allowedKeys = string.Join(", ", relevantFacts.Keys);
         var systemPrompt = $"{SystemPrompt} Allowed keys: {allowedKeys}.";
         var model = configuration["AI:AskModel"];
-        var selection = await aiClient.CompleteAsync(
-            AiFeature.Ask,
-            model ?? string.Empty,
-            systemPrompt,
-            $"Question: {question}\nAvailable facts: {JsonSerializer.Serialize(relevantFacts, JsonOptions)}",
-            jsonMode: true,
-            cancellationToken);
+        try
+        {
+            var selection = await aiClient.CompleteAsync(
+                AiFeature.Ask,
+                model ?? string.Empty,
+                systemPrompt,
+                $"Question: {question}\nAvailable facts: {JsonSerializer.Serialize(relevantFacts, JsonOptions)}",
+                jsonMode: true,
+                cancellationToken);
 
-        return new AskMatchResponse(AskMatchFactSelector.SelectAnswer(selection, relevantFacts) ?? Refusal);
+            return new AskMatchResponse(AskMatchFactSelector.SelectAnswer(selection, relevantFacts) ?? Refusal);
+        }
+        catch (AiProviderException exception)
+        {
+            logger.LogWarning(
+                exception,
+                "Ask-the-match AI failed for match {MatchId}; using a grounded deterministic fallback.",
+                matchId);
+            return new AskMatchResponse(AskMatchFactSelector.SelectFallback(relevantFacts, Refusal));
+        }
     }
 }

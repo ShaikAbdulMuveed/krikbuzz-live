@@ -4,6 +4,11 @@ namespace Krikbuzz.Api.Services;
 
 public static class AskMatchFactSelector
 {
+    public static string SelectFallback(
+        IReadOnlyDictionary<string, string> facts,
+        string refusal) =>
+        facts.Count == 1 ? facts.Values.Single() : refusal;
+
     public static string? SelectAnswer(
         string completion,
         IReadOnlyDictionary<string, string> facts)
