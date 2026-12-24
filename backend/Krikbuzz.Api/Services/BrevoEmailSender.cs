@@ -28,8 +28,9 @@ public sealed class BrevoEmailSender(
         {
             sender = new { name = fromName, email = fromEmail },
             to = new[] { new { email } },
-            subject = $"Krikbuzz Live: {purpose}",
-            textContent = $"Your Krikbuzz Live verification code is {code}. It expires in 10 minutes."
+            subject = EmailTemplate.Subject(purpose),
+            textContent = EmailTemplate.PlainText(purpose, code),
+            htmlContent = EmailTemplate.Html(purpose, code)
         });
 
         HttpResponseMessage response;
