@@ -509,9 +509,10 @@ function App() {
       setLoadState('loading')
       setLoadError('')
       try {
-        const [matches, recent] = await Promise.all([
+        const [matches, recent, chatHistory] = await Promise.all([
           apiRequest<Match[]>('/api/matches'),
           apiRequest<{ balls: Ball[] }>(`/api/matches/demo/balls/recent?limit=${recentBallLimit}`),
+          apiRequest<ChatMessage[]>('/api/matches/demo/chat?limit=50'),
         ])
         const demoMatch = matches.find((item) => item.id === 'demo')
         if (!demoMatch) {
@@ -536,6 +537,7 @@ function App() {
         lastSeqRef.current = demoMatch.lastSeq
         scoredSeqRef.current = scoredSequence
         setBalls(orderedBalls)
+        setChatMessages(chatHistory)
         setMatch({ ...loadedMatch, lastSeq: latestSequence })
         setLoadState('ready')
       } catch (error) {
