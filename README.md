@@ -126,7 +126,7 @@ The API test project covers scorecards, prediction scoring, fan-out, grounded qu
 
 ## Validation log
 
-- `dotnet test .\KrikbuzzLive.sln` — passed (95 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, live scorecard details, PostgreSQL URI normalization, bowling figures, batched commentary validation, feature-specific AI provider routing, grounded Ask fallback, and chat-deletion fan-out.
+- `dotnet test .\KrikbuzzLive.sln` — passed (96 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, live scorecard details, PostgreSQL URI normalization, bowling figures, batched commentary validation, feature-specific AI provider routing, grounded Ask fallback, chat-deletion fan-out, and realtime leaderboard fan-out.
 - Local simulator timing check — two consecutive deliveries were persisted 2.79 seconds apart.
 - Local migration check — new bowler, dismissal, completed-run, and free-hit fields loaded from PostgreSQL successfully.
 - Local API integration checks — passed for health, signup/login, fan/admin authorization, sequenced history, admin simulation, prediction creation/duplicate rejection, leaderboard, and WebSocket replay-before-live ordering.
