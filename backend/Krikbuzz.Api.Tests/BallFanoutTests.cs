@@ -65,6 +65,22 @@ public sealed class BallFanoutTests
     }
 
     [Fact]
+    public async Task PublishLeaderboardDeliversTheUpdatedStandings()
+    {
+        var fanout = new BallFanout();
+        using var subscription = fanout.Subscribe("demo");
+        var leaderboard = new LeaderboardSocketMessage(
+            "leaderboard",
+            [new LeaderboardEntry(1, Guid.NewGuid(), "Fan", 10, 1)]);
+
+        fanout.PublishLeaderboard("demo", leaderboard);
+
+        Assert.True(await subscription.Reader.WaitToReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(1)));
+        Assert.True(subscription.Reader.TryRead(out var received));
+        Assert.Equal(leaderboard, received);
+    }
+
+    [Fact]
     public async Task PublishIncludesCompletedOverSummaryOnTheFinalBall()
     {
         var fanout = new BallFanout();

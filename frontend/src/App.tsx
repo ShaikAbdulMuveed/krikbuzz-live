@@ -140,6 +140,16 @@ function isMatchEvent(value: unknown): value is MatchEvent {
     return typeof value.id === 'string'
   }
 
+  if (value.type === 'leaderboard') {
+    return Array.isArray(value.entries)
+      && value.entries.every((entry) => isObject(entry)
+        && typeof entry.rank === 'number'
+        && typeof entry.userId === 'string'
+        && typeof entry.name === 'string'
+        && typeof entry.points === 'number'
+        && typeof entry.predictions === 'number')
+  }
+
   return false
 }
 
@@ -632,6 +642,9 @@ function App() {
             : [...current, message].slice(-40))
         } else if (message.type === 'chat_deleted') {
           setChatMessages((current) => current.filter((item) => item.id !== message.id))
+        } else if (message.type === 'leaderboard') {
+          setLeaderboard(message.entries)
+          setLeaderboardError('')
         }
       }
 
@@ -670,7 +683,7 @@ function App() {
     }
 
     void refreshLeaderboard()
-    const interval = window.setInterval(() => void refreshLeaderboard(), 15000)
+    const interval = window.setInterval(() => void refreshLeaderboard(), 60000)
     return () => {
       active = false
       window.clearInterval(interval)

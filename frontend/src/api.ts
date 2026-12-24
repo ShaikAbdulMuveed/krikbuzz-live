@@ -149,7 +149,17 @@ export interface ChatDeletedEvent {
   id: string
 }
 
-export type MatchEvent = BallEvent | CommentaryEvent | ChatEvent | ChatDeletedEvent
+export interface LeaderboardEvent {
+  type: 'leaderboard'
+  entries: LeaderboardEntry[]
+}
+
+export type MatchEvent =
+  | BallEvent
+  | CommentaryEvent
+  | ChatEvent
+  | ChatDeletedEvent
+  | LeaderboardEvent
 
 export interface LeaderboardEntry {
   rank: number

@@ -10,7 +10,7 @@ Krikbuzz Live is a mobile-first cricket match centre built with React + TypeScri
 | Persistent `demo` match and ball simulator | Implemented; complete two-innings T20 cycles, chase targets/results, projected totals and required run rate, rotating distinct international-team fixtures, plus legal-ball extras, free hits, and bowling figures; outcomes and rosters are fictional |
 | Scorecard and sequenced ball history | Implemented; ordering and `since` history verified locally |
 | WebSocket ball fan-out and reconnect replay | Implemented; replay-before-live ordering verified locally; run the included 50-client timing check before deployment |
-| Predictions, scoring, leaderboard | Implemented; one prediction per fan/over, locked at over start, scored after the over or innings ends, leaderboard exposed |
+| Predictions, scoring, leaderboard | Implemented; one prediction per fan/over, locked at over start, scored after the over or innings ends, leaderboard updated through WebSocket |
 | Chat persistence, history, rate limit, AI moderation | Implemented and live; public viewers can read bounded history, fans can post, and admins can delete messages |
 | AI commentary and “Ask the match” | Ball-data template commentary appears with each live delivery; an AI batch replaces it after the over when available. Ask the match remains grounded in stored facts |
 | Responsive match-centre UI | Implemented and connected to the API/WebSocket; includes both active batters, current bowler, current/last-over markers, and last-boundary context |

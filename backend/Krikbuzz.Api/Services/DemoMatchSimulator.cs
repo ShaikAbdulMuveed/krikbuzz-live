@@ -128,10 +128,12 @@ public sealed class DemoMatchSimulator(
 
             db.Balls.Add(ball);
             await db.SaveChangesAsync(cancellationToken);
+            var scoredPredictions = false;
             if ((ball.LegalDelivery && ball.BallInOver == 6) || inningsComplete)
             {
                 await ScorePredictionsForOverAsync(db, ball, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
+                scoredPredictions = true;
             }
 
             var currentInningsBalls = await db.Balls.AsNoTracking()
@@ -154,6 +156,13 @@ public sealed class DemoMatchSimulator(
             await transaction.CommitAsync(cancellationToken);
             var response = BallResponse.From(ball);
             fanout.Publish(MatchId, response, lastCompletedOver, liveDetails);
+            if (scoredPredictions)
+            {
+                var leaderboard = await LeaderboardQuery.LoadAsync(db, MatchId, cancellationToken);
+                fanout.PublishLeaderboard(
+                    MatchId,
+                    new LeaderboardSocketMessage("leaderboard", leaderboard));
+            }
             logger.LogInformation(
                 "Simulated ball {Seq} for {MatchId}: innings {Innings}, over {Over}.{Ball}",
                 ball.Seq,
