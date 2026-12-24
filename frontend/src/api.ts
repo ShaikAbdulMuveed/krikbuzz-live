@@ -134,7 +134,6 @@ export interface CommentaryEvent {
 
 export interface ChatMessage {
   id: string
-  userId: string
   name: string
   text: string
   createdAtUtc: string
@@ -163,10 +162,10 @@ export type MatchEvent =
 
 export interface LeaderboardEntry {
   rank: number
-  userId: string
   name: string
   points: number
   predictions: number
+  isCurrentUser: boolean
 }
 
 export interface User {

@@ -9,7 +9,8 @@ public static class LeaderboardQuery
     public static async Task<IReadOnlyList<LeaderboardEntry>> LoadAsync(
         MatchDbContext db,
         string matchId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? viewerUserId = null)
     {
         var totals = db.Predictions.AsNoTracking()
             .Where(prediction => prediction.MatchId == matchId)
@@ -31,10 +32,10 @@ public static class LeaderboardQuery
         return standings
             .Select((entry, index) => new LeaderboardEntry(
                 index + 1,
-                entry.UserId,
                 entry.Name,
                 entry.Points,
-                entry.PredictionCount))
+                entry.PredictionCount,
+                viewerUserId == entry.UserId))
             .ToList();
     }
 }

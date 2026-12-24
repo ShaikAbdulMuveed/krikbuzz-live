@@ -71,7 +71,7 @@ public sealed class BallFanoutTests
         using var subscription = fanout.Subscribe("demo");
         var leaderboard = new LeaderboardSocketMessage(
             "leaderboard",
-            [new LeaderboardEntry(1, Guid.NewGuid(), "Fan", 10, 1)]);
+            [new LeaderboardEntry(1, "Fan", 10, 1)]);
 
         fanout.PublishLeaderboard("demo", leaderboard);
 

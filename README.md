@@ -136,6 +136,8 @@ Signup immediately sends a six-digit email OTP. The contract-compatible response
 
 The API test project covers scorecards, prediction scoring, fan-out, grounded question routing, commentary generation, and moderation decisions.
 
+Public fan spectatorship is intentional: display names, points, and moderated chat are readable without login, while internal user IDs stay private. Chat and prediction writes require a verified fan account. An authenticated leaderboard request privately marks the current user's row without exposing that marker in anonymous or WebSocket payloads.
+
 ## Test logins
 
 - **Fan:** sign up through `POST /api/auth/signup`; public signup always assigns the `fan` role.

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Krikbuzz.Api.Contracts;
 using Krikbuzz.Api.Data;
 using Krikbuzz.Api.Services;
@@ -22,6 +23,15 @@ public sealed class LeaderboardController(MatchDbContext db) : ControllerBase
             return NotFound();
         }
 
-        return Ok(await LeaderboardQuery.LoadAsync(db, matchId, cancellationToken));
+        Guid? viewerUserId = Guid.TryParse(
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            out var parsed)
+            ? parsed
+            : null;
+        return Ok(await LeaderboardQuery.LoadAsync(
+            db,
+            matchId,
+            cancellationToken,
+            viewerUserId));
     }
 }

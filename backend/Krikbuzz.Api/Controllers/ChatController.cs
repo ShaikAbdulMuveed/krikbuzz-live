@@ -52,7 +52,6 @@ public sealed class ChatController(
                 user => user.Id,
                 (message, user) => new ChatResponse(
                     message.Id,
-                    message.UserId,
                     user.Name,
                     message.Text,
                     message.CreatedAtUtc))
@@ -142,7 +141,7 @@ public sealed class ChatController(
         db.ChatMessages.Add(message);
         await db.SaveChangesAsync(cancellationToken);
 
-        var response = new ChatResponse(message.Id, userId, userName, text, message.CreatedAtUtc);
+        var response = new ChatResponse(message.Id, userName, text, message.CreatedAtUtc);
         fanout.PublishChat(matchId, ChatSocketMessage.From(response));
         return Ok(response);
     }

@@ -131,7 +131,6 @@ function isMatchEvent(value: unknown): value is MatchEvent {
 
   if (value.type === 'chat') {
     return typeof value.id === 'string'
-      && typeof value.userId === 'string'
       && typeof value.name === 'string'
       && typeof value.text === 'string'
       && typeof value.createdAtUtc === 'string'
@@ -145,10 +144,10 @@ function isMatchEvent(value: unknown): value is MatchEvent {
     return Array.isArray(value.entries)
       && value.entries.every((entry) => isObject(entry)
         && typeof entry.rank === 'number'
-        && typeof entry.userId === 'string'
         && typeof entry.name === 'string'
         && typeof entry.points === 'number'
-        && typeof entry.predictions === 'number')
+        && typeof entry.predictions === 'number'
+        && typeof entry.isCurrentUser === 'boolean')
   }
 
   return false
@@ -682,6 +681,13 @@ function App() {
         } else if (message.type === 'leaderboard') {
           setLeaderboard(message.entries)
           setLeaderboardError('')
+          if (auth?.token) {
+            void apiRequest<LeaderboardEntry[]>(
+              `/api/matches/${encodeURIComponent(matchId)}/leaderboard`,
+              {},
+              auth.token,
+            ).then(setLeaderboard).catch(() => undefined)
+          }
         }
       }
 
@@ -699,7 +705,7 @@ function App() {
       if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer)
       socket?.close()
     }
-  }, [matchId])
+  }, [auth?.token, matchId])
 
   useEffect(() => {
     if (!matchId) return
@@ -734,6 +740,8 @@ function App() {
       try {
         const rows = await apiRequest<LeaderboardEntry[]>(
           `/api/matches/${encodeURIComponent(matchId)}/leaderboard`,
+          {},
+          auth?.token,
         )
         if (active) {
           setLeaderboard(rows)
@@ -750,7 +758,7 @@ function App() {
       active = false
       window.clearInterval(interval)
     }
-  }, [matchId])
+  }, [auth?.token, matchId])
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -1735,10 +1743,10 @@ function App() {
                   {leaderboard.length > 0 ? (
                     <ol className="leaderboard-list">
                       {leaderboard.slice(0, 5).map((entry) => (
-                        <li className={entry.userId === auth?.user.id ? 'leaderboard-self' : ''} key={entry.userId}>
+                        <li className={entry.isCurrentUser ? 'leaderboard-self' : ''} key={`${entry.rank}-${entry.name}`}>
                           <span className="leader-rank">{String(entry.rank).padStart(2, '0')}</span>
                           <span className="leader-avatar">{entry.name.slice(0, 1).toUpperCase()}</span>
-                          <span className="leader-name">{entry.name}{entry.userId === auth?.user.id && <small>YOU</small>}</span>
+                          <span className="leader-name">{entry.name}{entry.isCurrentUser && <small>YOU</small>}</span>
                           <strong>{entry.points}<small> pts</small></strong>
                         </li>
                       ))}
@@ -1804,7 +1812,8 @@ function App() {
                   </form>
                   {!isFan && (
                     <p className="helper-copy">
-                      Chat is public to read. Sign in with a fan account to join the conversation.
+                      Public fan community · names and moderated messages are visible to everyone.
+                      Sign in to participate.
                     </p>
                   )}
                   {chatError && <p className="inline-error" role="alert">{chatError}</p>}
