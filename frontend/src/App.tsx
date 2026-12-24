@@ -439,6 +439,7 @@ function App() {
   const [answer, setAnswer] = useState('')
   const [askBusy, setAskBusy] = useState(false)
   const [askError, setAskError] = useState('')
+  const [voiceListening, setVoiceListening] = useState(false)
   const [chatText, setChatText] = useState('')
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const [chatBusy, setChatBusy] = useState(false)
@@ -811,6 +812,53 @@ function App() {
     } finally {
       setAskBusy(false)
     }
+  }
+
+  function startVoiceQuestion() {
+    type VoiceRecognitionResult = {
+      0: { transcript: string }
+      isFinal: boolean
+    }
+    type VoiceRecognitionEvent = { results: ArrayLike<VoiceRecognitionResult> }
+    type VoiceRecognition = {
+      lang: string
+      interimResults: boolean
+      continuous: boolean
+      onstart: () => void
+      onend: () => void
+      onerror: () => void
+      onresult: (event: VoiceRecognitionEvent) => void
+      start: () => void
+      stop: () => void
+    }
+    const voiceWindow = window as typeof window & {
+      SpeechRecognition?: new () => VoiceRecognition
+      webkitSpeechRecognition?: new () => VoiceRecognition
+    }
+    const Recognition = voiceWindow.SpeechRecognition ?? voiceWindow.webkitSpeechRecognition
+    if (!Recognition) {
+      setAskError('Voice input is not supported by this browser.')
+      return
+    }
+
+    const recognition = new Recognition()
+    recognition.lang = 'en-IN'
+    recognition.interimResults = false
+    recognition.continuous = false
+    recognition.onstart = () => {
+      setVoiceListening(true)
+      setAskError('')
+    }
+    recognition.onend = () => setVoiceListening(false)
+    recognition.onerror = () => {
+      setVoiceListening(false)
+      setAskError('Voice input could not be started. Check microphone permission.')
+    }
+    recognition.onresult = (event) => {
+      const result = event.results[event.results.length - 1]
+      if (result?.[0]?.transcript) setQuestion(result[0].transcript.trim())
+    }
+    recognition.start()
   }
 
   async function submitChat(event: FormEvent<HTMLFormElement>) {
@@ -1914,6 +1962,16 @@ function App() {
                   placeholder="Try “Who is the top scorer?”"
                   required
                 />
+                <button
+                  className={`voice-button ${voiceListening ? 'voice-listening' : ''}`}
+                  type="button"
+                  aria-label={voiceListening ? 'Listening for your question' : 'Ask using your voice'}
+                  title="Ask using your voice"
+                  onClick={startVoiceQuestion}
+                  disabled={voiceListening}
+                >
+                  {voiceListening ? 'Listening…' : 'Voice'}
+                </button>
                 <button className="button button-primary" type="submit" disabled={askBusy || question.trim().length === 0}>
                   {askBusy ? 'Thinking…' : 'Ask'}
                 </button>

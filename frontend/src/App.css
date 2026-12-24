@@ -1347,6 +1347,43 @@ main {
   box-shadow: 0 0 0 3px rgb(116 163 101 / 14%);
 }
 
+.voice-button {
+  flex: 0 0 auto;
+  min-width: 52px;
+  height: 42px;
+  padding: 0 10px;
+  border: 1px solid #d7e3d2;
+  border-radius: 10px;
+  background: #f3f7ef;
+  color: #47734d;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.voice-button:hover:not(:disabled) {
+  border-color: #aeca9f;
+  background: #eaf3e4;
+}
+
+.voice-button:disabled {
+  cursor: wait;
+}
+
+.voice-listening {
+  min-width: 72px;
+  animation: voice-pulse 1.2s ease-in-out infinite;
+  background: #e1f0d7;
+  color: #2f6539;
+}
+
+@keyframes voice-pulse {
+  50% {
+    box-shadow: 0 0 0 4px rgb(95 137 79 / 14%);
+  }
+}
+
 .ask-form input::placeholder,
 .chat-form input::placeholder {
   color: #a0aaa1;
