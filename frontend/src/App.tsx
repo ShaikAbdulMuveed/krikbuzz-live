@@ -1962,7 +1962,7 @@ function App() {
                     setEmailTouched(false)
                   }}
                   onBlur={() => setEmailTouched(true)}
-                  pattern="[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}"
+                  pattern="[^\s@]+@[^\s@]+\.[^\s@]{2,}"
                   autoComplete="email"
                   maxLength={320}
                   required
