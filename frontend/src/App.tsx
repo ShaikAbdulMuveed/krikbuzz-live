@@ -1884,7 +1884,12 @@ function App() {
                 className={authMode === 'login' ? 'auth-tab active-tab' : 'auth-tab'}
                 type="button"
                 aria-pressed={authMode === 'login'}
-                onClick={() => { setAuthMode('login'); setAuthError(''); setAuthMessage('') }}
+                onClick={() => {
+                  setAuthMode('login')
+                  setEmailTouched(false)
+                  setAuthError('')
+                  setAuthMessage('')
+                }}
               >
                 Sign in
               </button>
@@ -1892,7 +1897,12 @@ function App() {
                 className={authMode === 'signup' ? 'auth-tab active-tab' : 'auth-tab'}
                 type="button"
                 aria-pressed={authMode === 'signup'}
-                onClick={() => { setAuthMode('signup'); setAuthError(''); setAuthMessage('') }}
+                onClick={() => {
+                  setAuthMode('signup')
+                  setEmailTouched(false)
+                  setAuthError('')
+                  setAuthMessage('')
+                }}
               >
                 Create account
               </button>
