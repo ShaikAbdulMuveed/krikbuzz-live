@@ -402,6 +402,8 @@ function App() {
   const [connection, setConnection] = useState<ConnectionState>('connecting')
   const [auth, setAuth] = useState<AuthResponse | null>(getStoredAuth)
   const [authOpen, setAuthOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
   const [authName, setAuthName] = useState('')
   const [authEmail, setAuthEmail] = useState('')
@@ -409,6 +411,12 @@ function App() {
   const [authBusy, setAuthBusy] = useState(false)
   const [authError, setAuthError] = useState('')
   const [authMessage, setAuthMessage] = useState('')
+  const [profileName, setProfileName] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [profileBusy, setProfileBusy] = useState(false)
+  const [profileError, setProfileError] = useState('')
+  const [profileMessage, setProfileMessage] = useState('')
   const [bucket, setBucket] = useState<PredictionBucket>('0-5')
   const [prediction, setPrediction] = useState<PredictionResponse | null>(null)
   const [predictionBusy, setPredictionBusy] = useState(false)
@@ -431,6 +439,7 @@ function App() {
   const askQuestionRef = useRef<HTMLInputElement>(null)
   const askLauncherRef = useRef<HTMLButtonElement>(null)
   const wasAskOpenRef = useRef(false)
+  const profileMenuRef = useRef<HTMLDivElement>(null)
   const authDialogRef = useRef<HTMLDivElement>(null)
   const authLauncherRef = useRef<HTMLButtonElement>(null)
   const authNameRef = useRef<HTMLInputElement>(null)
@@ -471,6 +480,15 @@ function App() {
     match?.scorecard.wickets,
     match?.situation.result,
   ])
+
+  useEffect(() => {
+    if (!profileOpen) return
+    const closeProfileMenu = (event: PointerEvent) => {
+      if (!profileMenuRef.current?.contains(event.target as Node)) setProfileOpen(false)
+    }
+    window.addEventListener('pointerdown', closeProfileMenu)
+    return () => window.removeEventListener('pointerdown', closeProfileMenu)
+  }, [profileOpen])
 
   useEffect(() => {
     const scorecard = scorecardRef.current
@@ -516,6 +534,19 @@ function App() {
       window.removeEventListener('keydown', closeAuthOnEscape)
     }
   }, [authMode, authOpen])
+
+  useEffect(() => {
+    if (!settingsOpen) return
+    document.body.classList.add('modal-open')
+    const closeSettings = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setSettingsOpen(false)
+    }
+    window.addEventListener('keydown', closeSettings)
+    return () => {
+      document.body.classList.remove('modal-open')
+      window.removeEventListener('keydown', closeSettings)
+    }
+  }, [settingsOpen])
 
   useEffect(() => {
     let active = true
@@ -838,6 +869,57 @@ function App() {
     setAuthMessage('')
     setPrediction(null)
     setChatText('')
+    setProfileOpen(false)
+    setSettingsOpen(false)
+  }
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!auth) return
+    setProfileBusy(true)
+    setProfileError('')
+    setProfileMessage('')
+    try {
+      const response = await apiRequest<AuthResponse>(
+        '/api/account/profile',
+        { method: 'PATCH', body: JSON.stringify({ name: profileName.trim() }) },
+        auth.token,
+      )
+      setAuth(response)
+      sessionStorage.setItem(authStorageKey, JSON.stringify(response))
+      setProfileMessage('Display name updated.')
+    } catch (error) {
+      setProfileError(getErrorMessage(error, 'Could not update your profile.'))
+    } finally {
+      setProfileBusy(false)
+    }
+  }
+
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!auth) return
+    setProfileBusy(true)
+    setProfileError('')
+    setProfileMessage('')
+    try {
+      const response = await apiRequest<AuthResponse>(
+        '/api/account/password',
+        {
+          method: 'POST',
+          body: JSON.stringify({ currentPassword, newPassword }),
+        },
+        auth.token,
+      )
+      setAuth(response)
+      sessionStorage.setItem(authStorageKey, JSON.stringify(response))
+      setCurrentPassword('')
+      setNewPassword('')
+      setProfileMessage('Password changed securely.')
+    } catch (error) {
+      setProfileError(getErrorMessage(error, 'Could not change your password.'))
+    } finally {
+      setProfileBusy(false)
+    }
   }
 
   const recentBalls = [...balls].reverse().slice(0, 10)
@@ -854,16 +936,52 @@ function App() {
           <a href="#predictions">Predictions</a>
           <a href="#fan-zone">Fan zone</a>
         </nav>
-        <button
-          ref={authLauncherRef}
-          className="account-link"
-          type="button"
-          aria-haspopup="dialog"
-          aria-expanded={authOpen}
-          onClick={() => auth ? document.getElementById('account')?.scrollIntoView({ behavior: 'smooth' }) : setAuthOpen(true)}
-        >
-          {auth ? <><span className="avatar">{auth.user.name.slice(0, 1).toUpperCase()}</span>{auth.user.name}</> : 'Sign in'}
-        </button>
+        <div className="account-nav" ref={profileMenuRef}>
+          <button
+            ref={authLauncherRef}
+            className="account-link"
+            type="button"
+            aria-haspopup={auth ? 'menu' : 'dialog'}
+            aria-expanded={auth ? profileOpen : authOpen}
+            onClick={() => {
+              if (auth) {
+                setProfileName(auth.user.name)
+                setProfileOpen((open) => !open)
+              } else {
+                setAuthOpen(true)
+              }
+            }}
+          >
+            {auth ? <><span className="avatar">{auth.user.name.slice(0, 1).toUpperCase()}</span>{auth.user.name}<span className="account-chevron" aria-hidden="true">⌄</span></> : 'Sign in'}
+          </button>
+          {auth && profileOpen && (
+            <div className="profile-menu" role="menu" aria-label="Account menu">
+              <div className="profile-menu-header">
+                <span className="avatar">{auth.user.name.slice(0, 1).toUpperCase()}</span>
+                <div>
+                  <strong>{auth.user.name}</strong>
+                  <span>{auth.user.email}</span>
+                </div>
+              </div>
+              <span className="profile-role">{auth.user.role === 'admin' ? 'Administrator' : 'Fan account'}</span>
+              <button type="button" role="menuitem" onClick={() => {
+                setProfileOpen(false)
+                setSettingsOpen(true)
+              }}>
+                Account settings
+              </button>
+              <button type="button" role="menuitem" onClick={() => document.getElementById('predictions')?.scrollIntoView({ behavior: 'smooth' })}>
+                My predictions
+              </button>
+              <button type="button" role="menuitem" onClick={() => document.getElementById('fan-zone')?.scrollIntoView({ behavior: 'smooth' })}>
+                Fan chat
+              </button>
+              <button className="profile-signout" type="button" role="menuitem" onClick={signOut}>
+                Sign out
+              </button>
+            </div>
+          )}
+        </div>
       </header>
 
       <main id="top">
@@ -1301,9 +1419,10 @@ function App() {
                     <div className="signed-in-state">
                       <p>You’re signed in as <strong>{auth.user.email}</strong>.</p>
                       <p className="role-pill">{auth.user.role === 'fan' ? 'FAN ACCOUNT' : 'ADMIN ACCOUNT'}</p>
-                      <button className="button button-quiet" type="button" onClick={signOut}>
-                        Sign out
-                      </button>
+                      <button className="button button-quiet" type="button" onClick={() => {
+                        setProfileName(auth.user.name)
+                        setSettingsOpen(true)
+                      }}>Account settings</button>
                     </div>
                   ) : (
                     <div className="account-signin-state">
@@ -1384,6 +1503,48 @@ function App() {
           </>
         )}
       </main>
+      {settingsOpen && auth && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setSettingsOpen(false)
+        }}>
+          <section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
+            <button className="modal-close" type="button" aria-label="Close account settings" onClick={() => setSettingsOpen(false)}>×</button>
+            <p className="eyebrow">YOUR KRIKBUZZ ACCOUNT</p>
+            <h2 id="settings-heading">Account settings</h2>
+            <p className="auth-modal-copy">Manage how your profile appears to other cricket fans.</p>
+            <form className="settings-form" onSubmit={saveProfile}>
+              <div className="settings-section-heading">
+                <strong>Profile</strong>
+                <span>{auth.user.role === 'admin' ? 'Administrator' : 'Fan account'}</span>
+              </div>
+              <label>
+                Display name
+                <input value={profileName} onChange={(event) => setProfileName(event.target.value)} maxLength={100} required />
+              </label>
+              <label>
+                Email
+                <input value={auth.user.email} disabled />
+                <small>Email changes will require verification in the next update.</small>
+              </label>
+              <button className="button button-primary" type="submit" disabled={profileBusy || profileName.trim().length === 0}>Save profile</button>
+            </form>
+            <form className="settings-form settings-password" onSubmit={changePassword}>
+              <div className="settings-section-heading"><strong>Change password</strong></div>
+              <label>
+                Current password
+                <input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} autoComplete="current-password" required />
+              </label>
+              <label>
+                New password
+                <input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={128} required />
+              </label>
+              <button className="button button-dark" type="submit" disabled={profileBusy}>Update password</button>
+            </form>
+            {profileError && <p className="inline-error" role="alert">{profileError}</p>}
+            {profileMessage && <p className="success-copy" role="status">{profileMessage}</p>}
+          </section>
+        </div>
+      )}
       {authOpen && (
         <div
           className="modal-backdrop"

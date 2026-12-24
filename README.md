@@ -109,6 +109,8 @@ The app itself requires Node.js 20.19+; the standalone load-test script requires
 - `GET /api/matches/{id}/balls/recent?limit=<1-100>` (bounded history for the UI)
 - `GET /api/matches/{id}/leaderboard`
 - `GET /api/matches/{id}/chat?limit=<1-100>` (public bounded chat history)
+- `PATCH /api/account/profile`
+- `POST /api/account/password`
 - `POST /api/matches/{id}/predictions`
 - `POST /api/matches/{id}/chat`
 - `DELETE /api/matches/{id}/chat/{messageId}` (admin role required)
