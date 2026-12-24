@@ -923,7 +923,9 @@ function App() {
                               {match.liveDetails.lastBoundary.runs}
                             </span>
                             <span>
-                              {match.liveDetails.lastBoundary.ballsAgo} ball{match.liveDetails.lastBoundary.ballsAgo === 1 ? '' : 's'} ago
+                              {match.liveDetails.lastBoundary.ballsAgo === 0
+                                ? 'this ball'
+                                : `${match.liveDetails.lastBoundary.ballsAgo} ball${match.liveDetails.lastBoundary.ballsAgo === 1 ? '' : 's'} ago`}
                             </span>
                           </>
                         ) : (
@@ -1356,7 +1358,11 @@ function App() {
                       ↑
                     </button>
                   </form>
-                  {!isFan && <p className="helper-copy">Sign in with a fan account to send a message.</p>}
+                  {!isFan && (
+                    <p className="helper-copy">
+                      Chat is public to read. Sign in with a fan account to join the conversation.
+                    </p>
+                  )}
                   {chatError && <p className="inline-error" role="alert">{chatError}</p>}
                   <p className="chat-limit">5 messages per 10 seconds · AI moderated</p>
                 </section>

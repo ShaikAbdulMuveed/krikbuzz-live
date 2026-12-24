@@ -50,7 +50,7 @@ Prediction writes and simulator deliveries take a PostgreSQL row lock on the mat
 
 Passwords are hashed with ASP.NET Core Identity's `PasswordHasher`. Public signup always creates a `fan`; the bootstrap admin is provisioned only from server-side configuration. JWT role claims are validated by ASP.NET Core authorization.
 
-Chat uses a per-user sliding-window limit in the API process and requires the configured AI moderation provider. If moderation is unavailable, chat fails closed with a service-unavailable response instead of accepting an unmoderated message. The rate limiter is process-local and must be replaced or coordinated for multi-instance deployment.
+Chat history is read publicly through a bounded endpoint. Posting uses a per-user sliding-window limit in the API process and requires the configured AI moderation provider. If moderation is unavailable, chat fails closed with a service-unavailable response instead of accepting an unmoderated message. Admins can delete messages; a `chat_deleted` WebSocket event removes them from every connected viewer. The rate limiter is process-local and must be replaced or coordinated for multi-instance deployment.
 
 ## Current trade-offs and follow-up
 
@@ -63,5 +63,5 @@ Chat uses a per-user sliding-window limit in the API process and requires the co
 - Current bowling figures are derived from persisted deliveries: byes/leg-byes are not charged to the bowler, wides/no-balls are, and run-outs are not credited as bowler wickets.
 - Outcomes and player names are generated for the demo, not sourced from real match data. This is not a complete Laws engine: it omits several rare dismissal/fielding cases and some wide/no-ball run-out details.
 - The current realtime hub is single-instance; Redis pub/sub is a scale-out follow-up.
-- Moderation, commentary, and Q&A require configured provider models and an API key. Provider-backed behavior still needs live verification.
+- Moderation, commentary, and Q&A require configured provider models and an API key. Ask and moderation are live-verified; free-provider quota remains a reliability constraint for continuous commentary.
 - AI innings summaries and Redis scale-out remain follow-up work.
