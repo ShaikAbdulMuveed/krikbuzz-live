@@ -15,6 +15,47 @@ namespace Krikbuzz.Api.Controllers;
 [Route("api/matches/{matchId}/predictions")]
 public sealed class PredictionsController(MatchDbContext db) : ControllerBase
 {
+    [HttpGet]
+    public async Task<ActionResult<IReadOnlyList<PredictionResponse>>> GetMine(
+        string matchId,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var verified = await db.Users.AsNoTracking()
+            .AnyAsync(user => user.Id == userId && user.EmailVerified, cancellationToken);
+        if (!verified)
+        {
+            return Forbid();
+        }
+
+        var matchExists = await db.Matches.AsNoTracking()
+            .AnyAsync(match => match.Id == matchId, cancellationToken);
+        if (!matchExists)
+        {
+            return NotFound();
+        }
+
+        var predictions = await db.Predictions.AsNoTracking()
+            .Where(prediction => prediction.MatchId == matchId && prediction.UserId == userId)
+            .OrderByDescending(prediction => prediction.CreatedAtUtc)
+            .Take(100)
+            .Select(prediction => new PredictionResponse(
+                prediction.Id,
+                prediction.Innings,
+                prediction.Over,
+                prediction.Bucket,
+                prediction.ActualRuns,
+                prediction.PointsScored,
+                prediction.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+
+        return Ok(predictions);
+    }
+
     [HttpPost]
     public async Task<ActionResult<PredictionResponse>> Predict(
         string matchId,

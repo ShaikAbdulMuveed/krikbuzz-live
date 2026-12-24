@@ -439,6 +439,10 @@ function App() {
   const [predictionBusy, setPredictionBusy] = useState(false)
   const [predictionMessage, setPredictionMessage] = useState('')
   const [predictionError, setPredictionError] = useState('')
+  const [predictionsOpen, setPredictionsOpen] = useState(false)
+  const [predictionHistory, setPredictionHistory] = useState<PredictionResponse[]>([])
+  const [predictionHistoryLoading, setPredictionHistoryLoading] = useState(false)
+  const [predictionHistoryError, setPredictionHistoryError] = useState('')
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState('')
   const [askBusy, setAskBusy] = useState(false)
@@ -554,7 +558,7 @@ function App() {
   }, [authMode, authOpen])
 
   useEffect(() => {
-    if (!settingsOpen && !resetOpen) return
+    if (!settingsOpen && !resetOpen && !predictionsOpen) return
     document.body.classList.add('modal-open')
     const closeSettings = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -567,7 +571,7 @@ function App() {
       document.body.classList.remove('modal-open')
       window.removeEventListener('keydown', closeSettings)
     }
-  }, [resetOpen, settingsOpen])
+  }, [predictionsOpen, resetOpen, settingsOpen])
 
   useEffect(() => {
     let active = true
@@ -846,6 +850,7 @@ function App() {
         auth.token,
       )
       setPrediction(response)
+      setPredictionHistory((current) => [response, ...current])
       setPredictionMessage(`Your ${bucket} prediction is in for over ${response.over}.`)
     } catch (error) {
       setPredictionError(getErrorMessage(error, 'Could not submit your prediction.'))
@@ -853,6 +858,44 @@ function App() {
       setPredictionBusy(false)
     }
   }
+
+  async function loadPredictionHistory() {
+    if (!match || !auth) return
+    setPredictionHistoryLoading(true)
+    setPredictionHistoryError('')
+    try {
+      const response = await apiRequest<PredictionResponse[]>(
+        `/api/matches/${encodeURIComponent(match.id)}/predictions`,
+        {},
+        auth.token,
+      )
+      setPredictionHistory(response)
+    } catch (error) {
+      setPredictionHistoryError(getErrorMessage(error, 'Could not load your predictions.'))
+    } finally {
+      setPredictionHistoryLoading(false)
+    }
+  }
+
+  function openPredictions() {
+    setProfileOpen(false)
+    setPredictionsOpen(true)
+    void loadPredictionHistory()
+  }
+
+  useEffect(() => {
+    if (!predictionsOpen || !matchId || !auth?.token) return
+    const interval = window.setInterval(() => {
+      void apiRequest<PredictionResponse[]>(
+        `/api/matches/${encodeURIComponent(matchId)}/predictions`,
+        {},
+        auth.token,
+      ).then(setPredictionHistory).catch((error) => {
+        setPredictionHistoryError(getErrorMessage(error, 'Could not refresh your predictions.'))
+      })
+    }, 15000)
+    return () => window.clearInterval(interval)
+  }, [auth?.token, matchId, predictionsOpen])
 
   async function submitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -1230,7 +1273,7 @@ function App() {
               }}>
                 Account settings
               </button>
-              <button type="button" role="menuitem" onClick={() => document.getElementById('predictions')?.scrollIntoView({ behavior: 'smooth' })}>
+              <button type="button" role="menuitem" onClick={openPredictions}>
                 My predictions
               </button>
               <button type="button" role="menuitem" onClick={() => document.getElementById('fan-zone')?.scrollIntoView({ behavior: 'smooth' })}>
@@ -1667,39 +1710,6 @@ function App() {
                   <p className="leaderboard-footnote">Updates automatically · points are scored when the over ends</p>
                 </section>
 
-                <section className="panel account-panel" id="account" aria-labelledby="account-heading">
-                  <div className="section-heading compact-heading">
-                    <div>
-                      <p className="eyebrow">YOUR FAN PROFILE</p>
-                      <h2 id="account-heading">{auth ? `Hey, ${auth.user.name.split(' ')[0]}` : 'Join the conversation'}</h2>
-                    </div>
-                    {auth && <span className="avatar account-avatar">{auth.user.name.slice(0, 1).toUpperCase()}</span>}
-                  </div>
-                  {auth ? (
-                    <div className="signed-in-state">
-                      <p>You’re signed in as <strong>{auth.user.email}</strong>.</p>
-                      <p className="role-pill">{auth.user.role === 'fan' ? 'FAN ACCOUNT' : 'ADMIN ACCOUNT'}</p>
-                      <button className="button button-quiet" type="button" onClick={() => {
-                        setProfileName(auth.user.name)
-                        setSettingsOpen(true)
-                      }}>Account settings</button>
-                    </div>
-                  ) : (
-                    <div className="account-signin-state">
-                      <p>Sign in to predict each over and join the live fan conversation.</p>
-                      <button
-                        className="button button-dark button-full"
-                        type="button"
-                        onClick={() => setAuthOpen(true)}
-                      >
-                        Sign in or create account
-                      </button>
-                    </div>
-                  )}
-                  {authMessage && <p className="success-copy" role="status">{authMessage}</p>}
-                  <p className="helper-copy">Fan accounts can predict and chat. Your role is enforced by the API.</p>
-                </section>
-
                 <section className="panel chat-panel" id="fan-zone" aria-labelledby="chat-heading">
                   <div className="section-heading compact-heading">
                     <div>
@@ -1763,6 +1773,64 @@ function App() {
           </>
         )}
       </main>
+      {predictionsOpen && auth && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setPredictionsOpen(false)
+        }}>
+          <section className="predictions-modal" role="dialog" aria-modal="true" aria-labelledby="prediction-history-heading">
+            <button className="modal-close" type="button" aria-label="Close my predictions" onClick={() => setPredictionsOpen(false)}>×</button>
+            <p className="eyebrow">YOUR CALLS, BALL BY BALL</p>
+            <h2 id="prediction-history-heading">My predictions</h2>
+            <p className="auth-modal-copy">Track what you called, the actual over, and points earned.</p>
+            <div className="prediction-stats">
+              <div><strong>{predictionHistory.reduce((sum, item) => sum + (item.pointsScored ?? 0), 0)}</strong><span>Total points</span></div>
+              <div><strong>{predictionHistory.length}</strong><span>Predictions</span></div>
+              <div><strong>{predictionHistory.filter((item) => item.pointsScored === 10).length}</strong><span>Exact calls</span></div>
+            </div>
+            {predictionHistoryLoading ? (
+              <div className="prediction-history-state">Loading your predictions…</div>
+            ) : predictionHistoryError ? (
+              <div className="prediction-history-state inline-error" role="alert">{predictionHistoryError}</div>
+            ) : predictionHistory.length === 0 ? (
+              <div className="prediction-history-empty">
+                <span aria-hidden="true">↗</span>
+                <strong>No predictions yet</strong>
+                <p>Make your first call for the next over.</p>
+                <button className="button button-primary" type="button" onClick={() => {
+                  setPredictionsOpen(false)
+                  document.getElementById('predictions')?.scrollIntoView({ behavior: 'smooth' })
+                }}>Make a prediction</button>
+              </div>
+            ) : (
+              <ol className="prediction-history-list">
+                {predictionHistory.map((item) => {
+                  const pending = item.pointsScored === null
+                  const exact = item.pointsScored === 10
+                  return (
+                    <li key={item.id}>
+                      <div className="prediction-history-over">
+                        <strong>Over {item.over}</strong>
+                        <span>{formatInningsLabel(item.innings)}</span>
+                      </div>
+                      <div className="prediction-history-call">
+                        <span>Your call</span>
+                        <strong>{item.bucket} runs</strong>
+                      </div>
+                      <div className="prediction-history-result">
+                        <span>Actual</span>
+                        <strong>{item.actualRuns === null ? 'In progress' : `${item.actualRuns} runs`}</strong>
+                      </div>
+                      <span className={`prediction-outcome ${pending ? 'outcome-pending' : exact ? 'outcome-exact' : item.pointsScored === 3 ? 'outcome-near' : 'outcome-missed'}`}>
+                        {pending ? 'Pending' : exact ? 'Exact +10' : item.pointsScored === 3 ? 'Near +3' : 'No points'}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ol>
+            )}
+          </section>
+        </div>
+      )}
       {settingsOpen && auth && (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setSettingsOpen(false)

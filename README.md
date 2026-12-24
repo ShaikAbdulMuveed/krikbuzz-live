@@ -124,6 +124,7 @@ The app itself requires Node.js 20.19+; the standalone load-test script requires
 - `POST /api/auth/password/forgot`
 - `POST /api/auth/password/reset`
 - `POST /api/matches/{id}/predictions`
+- `GET /api/matches/{id}/predictions` (verified fan's own prediction history)
 - `POST /api/matches/{id}/chat`
 - `DELETE /api/matches/{id}/chat/{messageId}` (admin role required)
 - `POST /api/matches/{id}/ask`
