@@ -76,7 +76,12 @@
   align-items: center;
   gap: 9px;
   margin-left: auto;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
   color: #25342a;
+  cursor: pointer;
+  font: inherit;
 }
 
 .avatar,
@@ -1533,6 +1538,119 @@ a:focus-visible {
   scroll-margin-top: 90px;
 }
 
+.account-signin-state {
+  display: grid;
+  gap: 14px;
+}
+
+.account-signin-state p {
+  margin: 0;
+  color: #738076;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.modal-open {
+  overflow: hidden;
+}
+
+.modal-backdrop {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  display: grid;
+  overflow-y: auto;
+  place-items: center;
+  padding: 24px;
+  background: rgb(15 29 19 / 64%);
+  backdrop-filter: blur(8px);
+}
+
+.auth-modal {
+  position: relative;
+  width: min(430px, 100%);
+  padding: 32px;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 90% 0, rgb(215 244 91 / 20%), transparent 34%),
+    #fff;
+  box-shadow: 0 28px 90px rgb(5 20 10 / 34%);
+}
+
+.auth-modal h2 {
+  margin: 5px 42px 8px 0;
+  color: #1d3022;
+  font-size: 24px;
+  letter-spacing: -0.7px;
+}
+
+.auth-modal-copy {
+  margin: 0 0 20px;
+  color: #6f7d72;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.auth-modal-mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 18px;
+  place-items: center;
+  border-radius: 13px 13px 13px 5px;
+  background: #d7f45b;
+  color: #1d3213;
+  font-size: 22px;
+  font-weight: 900;
+  transform: rotate(-4deg);
+}
+
+.modal-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid #e2e9df;
+  border-radius: 50%;
+  background: #fff;
+  color: #667169;
+  cursor: pointer;
+  font: inherit;
+  font-size: 21px;
+}
+
+.auth-modal-form {
+  margin-top: 15px;
+}
+
+.auth-modal-form label {
+  font-size: 11px;
+}
+
+.auth-modal-form input {
+  height: 43px;
+  padding: 0 12px;
+  background: #fff;
+  font-size: 13px;
+}
+
+.auth-modal-form .button {
+  min-height: 44px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.auth-trust-copy {
+  margin: 14px 0 0;
+  color: #8a968c;
+  font-size: 9px;
+  text-align: center;
+}
+
 .account-avatar {
   width: 34px;
   height: 34px;
@@ -1891,6 +2009,20 @@ a:focus-visible {
 
   .account-link {
     font-size: 10px;
+  }
+
+  .modal-backdrop {
+    align-items: end;
+    padding: 12px;
+  }
+
+  .auth-modal {
+    padding: 26px 20px calc(22px + env(safe-area-inset-bottom, 0px));
+    border-radius: 22px 22px 18px 18px;
+  }
+
+  .auth-modal h2 {
+    font-size: 22px;
   }
 
   main {

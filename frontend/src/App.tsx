@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
   API_BASE,
   WS_BASE,
@@ -26,6 +26,24 @@ const predictionBuckets: PredictionBucket[] = ['0-5', '6-10', '11+']
 const recentBallLimit = 24
 const wicketsPerInnings = 10
 const legalBallsPerInnings = 120
+const authStorageKey = 'krikbuzz.auth'
+
+function getStoredAuth(): AuthResponse | null {
+  try {
+    const stored = sessionStorage.getItem(authStorageKey)
+    if (!stored) return null
+    const parsed = JSON.parse(stored) as AuthResponse
+    const payload = JSON.parse(atob(parsed.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: number }
+    if (!parsed.user || !parsed.token || (payload.exp && payload.exp * 1000 <= Date.now())) {
+      sessionStorage.removeItem(authStorageKey)
+      return null
+    }
+    return parsed
+  } catch {
+    sessionStorage.removeItem(authStorageKey)
+    return null
+  }
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -368,7 +386,8 @@ function App() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
   const [leaderboardError, setLeaderboardError] = useState('')
   const [connection, setConnection] = useState<ConnectionState>('connecting')
-  const [auth, setAuth] = useState<AuthResponse | null>(null)
+  const [auth, setAuth] = useState<AuthResponse | null>(getStoredAuth)
+  const [authOpen, setAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
   const [authName, setAuthName] = useState('')
   const [authEmail, setAuthEmail] = useState('')
@@ -398,6 +417,11 @@ function App() {
   const askQuestionRef = useRef<HTMLInputElement>(null)
   const askLauncherRef = useRef<HTMLButtonElement>(null)
   const wasAskOpenRef = useRef(false)
+  const authDialogRef = useRef<HTMLDivElement>(null)
+  const authLauncherRef = useRef<HTMLButtonElement>(null)
+  const authNameRef = useRef<HTMLInputElement>(null)
+  const authEmailRef = useRef<HTMLInputElement>(null)
+  const wasAuthOpenRef = useRef(false)
 
   const matchId = match?.id
   const latestBall = balls[balls.length - 1]
@@ -455,6 +479,28 @@ function App() {
 
     wasAskOpenRef.current = askOpen
   }, [askOpen])
+
+  useEffect(() => {
+    const closeAuthOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setAuthOpen(false)
+    }
+
+    if (authOpen) {
+      const focusTarget = authMode === 'signup' ? authNameRef.current : authEmailRef.current
+      focusTarget?.focus({ preventScroll: true })
+      document.body.classList.add('modal-open')
+      window.addEventListener('keydown', closeAuthOnEscape)
+    } else {
+      document.body.classList.remove('modal-open')
+      if (wasAuthOpenRef.current) authLauncherRef.current?.focus({ preventScroll: true })
+    }
+
+    wasAuthOpenRef.current = authOpen
+    return () => {
+      document.body.classList.remove('modal-open')
+      window.removeEventListener('keydown', closeAuthOnEscape)
+    }
+  }, [authMode, authOpen])
 
   useEffect(() => {
     let active = true
@@ -638,8 +684,10 @@ function App() {
         },
       )
       setAuth(response)
+      sessionStorage.setItem(authStorageKey, JSON.stringify(response))
       setAuthPassword('')
       setAuthMessage(`Welcome, ${response.user.name}.`)
+      setAuthOpen(false)
     } catch (error) {
       setAuthError(getErrorMessage(error, 'Could not sign you in.'))
     } finally {
@@ -719,6 +767,37 @@ function App() {
     }
   }
 
+  function handleAuthDialogKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape') {
+      setAuthOpen(false)
+      return
+    }
+    if (event.key !== 'Tab') return
+
+    const focusable = Array.from(
+      authDialogRef.current?.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), a[href]',
+      ) ?? [],
+    )
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last?.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first?.focus()
+    }
+  }
+
+  function signOut() {
+    sessionStorage.removeItem(authStorageKey)
+    setAuth(null)
+    setAuthMessage('')
+    setPrediction(null)
+    setChatText('')
+  }
+
   const recentBalls = [...balls].reverse().slice(0, 10)
 
   return (
@@ -733,9 +812,16 @@ function App() {
           <a href="#predictions">Predictions</a>
           <a href="#fan-zone">Fan zone</a>
         </nav>
-        <a className="account-link" href="#account">
+        <button
+          ref={authLauncherRef}
+          className="account-link"
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={authOpen}
+          onClick={() => auth ? document.getElementById('account')?.scrollIntoView({ behavior: 'smooth' }) : setAuthOpen(true)}
+        >
           {auth ? <><span className="avatar">{auth.user.name.slice(0, 1).toUpperCase()}</span>{auth.user.name}</> : 'Sign in'}
-        </a>
+        </button>
       </header>
 
       <main id="top">
@@ -1171,76 +1257,21 @@ function App() {
                     <div className="signed-in-state">
                       <p>You’re signed in as <strong>{auth.user.email}</strong>.</p>
                       <p className="role-pill">{auth.user.role === 'fan' ? 'FAN ACCOUNT' : 'ADMIN ACCOUNT'}</p>
-                      <button className="button button-quiet" type="button" onClick={() => {
-                        setAuth(null)
-                        setAuthMessage('')
-                        setPrediction(null)
-                      }}>
+                      <button className="button button-quiet" type="button" onClick={signOut}>
                         Sign out
                       </button>
                     </div>
                   ) : (
-                    <>
-                      <div className="auth-tabs" role="group" aria-label="Account action">
-                        <button
-                          className={authMode === 'login' ? 'auth-tab active-tab' : 'auth-tab'}
-                          type="button"
-                          aria-pressed={authMode === 'login'}
-                          onClick={() => { setAuthMode('login'); setAuthError(''); setAuthMessage('') }}
-                        >
-                          Sign in
-                        </button>
-                        <button
-                          className={authMode === 'signup' ? 'auth-tab active-tab' : 'auth-tab'}
-                          type="button"
-                          aria-pressed={authMode === 'signup'}
-                          onClick={() => { setAuthMode('signup'); setAuthError(''); setAuthMessage('') }}
-                        >
-                          Create account
-                        </button>
-                      </div>
-                      <form className="auth-form" onSubmit={submitAuth}>
-                        {authMode === 'signup' && (
-                          <label>
-                            Display name
-                            <input
-                              value={authName}
-                              onChange={(event) => setAuthName(event.target.value)}
-                              autoComplete="name"
-                              maxLength={100}
-                              required
-                            />
-                          </label>
-                        )}
-                        <label>
-                          Email
-                          <input
-                            type="email"
-                            value={authEmail}
-                            onChange={(event) => setAuthEmail(event.target.value)}
-                            autoComplete="email"
-                            maxLength={320}
-                            required
-                          />
-                        </label>
-                        <label>
-                          Password
-                          <input
-                            type="password"
-                            value={authPassword}
-                            onChange={(event) => setAuthPassword(event.target.value)}
-                            autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
-                            minLength={authMode === 'signup' ? 8 : 1}
-                            maxLength={128}
-                            required
-                          />
-                        </label>
-                        <button className="button button-dark button-full" type="submit" disabled={authBusy}>
-                          {authBusy ? 'Please wait…' : authMode === 'signup' ? 'Create fan account' : 'Sign in'}
-                        </button>
-                      </form>
-                      {authError && <p className="inline-error" role="alert">{authError}</p>}
-                    </>
+                    <div className="account-signin-state">
+                      <p>Sign in to predict each over and join the live fan conversation.</p>
+                      <button
+                        className="button button-dark button-full"
+                        type="button"
+                        onClick={() => setAuthOpen(true)}
+                      >
+                        Sign in or create account
+                      </button>
+                    </div>
                   )}
                   {authMessage && <p className="success-copy" role="status">{authMessage}</p>}
                   <p className="helper-copy">Fan accounts can predict and chat. Your role is enforced by the API.</p>
@@ -1294,6 +1325,103 @@ function App() {
           </>
         )}
       </main>
+      {authOpen && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setAuthOpen(false)
+          }}
+        >
+          <div
+            ref={authDialogRef}
+            className="auth-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auth-modal-heading"
+            onKeyDown={handleAuthDialogKeyDown}
+          >
+            <button
+              className="modal-close"
+              type="button"
+              aria-label="Close sign in"
+              onClick={() => setAuthOpen(false)}
+            >
+              ×
+            </button>
+            <span className="auth-modal-mark" aria-hidden="true">K</span>
+            <p className="eyebrow">JOIN KRIKBUZZ LIVE</p>
+            <h2 id="auth-modal-heading">{authMode === 'signup' ? 'Create your fan account' : 'Welcome back, cricket fan'}</h2>
+            <p className="auth-modal-copy">
+              {authMode === 'signup'
+                ? 'Predict the next over, join chat and follow the live match.'
+                : 'Sign in to make predictions and join the conversation.'}
+            </p>
+            <div className="auth-tabs" role="group" aria-label="Account action">
+              <button
+                className={authMode === 'login' ? 'auth-tab active-tab' : 'auth-tab'}
+                type="button"
+                aria-pressed={authMode === 'login'}
+                onClick={() => { setAuthMode('login'); setAuthError(''); setAuthMessage('') }}
+              >
+                Sign in
+              </button>
+              <button
+                className={authMode === 'signup' ? 'auth-tab active-tab' : 'auth-tab'}
+                type="button"
+                aria-pressed={authMode === 'signup'}
+                onClick={() => { setAuthMode('signup'); setAuthError(''); setAuthMessage('') }}
+              >
+                Create account
+              </button>
+            </div>
+            <form className="auth-form auth-modal-form" onSubmit={submitAuth}>
+              {authMode === 'signup' && (
+                <label>
+                  Display name
+                  <input
+                    ref={authNameRef}
+                    value={authName}
+                    onChange={(event) => setAuthName(event.target.value)}
+                    autoComplete="name"
+                    maxLength={100}
+                    required
+                  />
+                </label>
+              )}
+              <label>
+                Email
+                <input
+                  ref={authEmailRef}
+                  type="email"
+                  value={authEmail}
+                  onChange={(event) => setAuthEmail(event.target.value)}
+                  autoComplete="email"
+                  maxLength={320}
+                  required
+                />
+              </label>
+              <label>
+                Password
+                <input
+                  type="password"
+                  value={authPassword}
+                  onChange={(event) => setAuthPassword(event.target.value)}
+                  autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                  minLength={authMode === 'signup' ? 8 : 1}
+                  maxLength={128}
+                  required
+                />
+              </label>
+              {authError && <p className="inline-error" role="alert">{authError}</p>}
+              <button className="button button-dark button-full" type="submit" disabled={authBusy}>
+                {authBusy ? 'Please wait…' : authMode === 'signup' ? 'Create fan account' : 'Sign in'}
+              </button>
+            </form>
+            <p className="auth-trust-copy">Secure password storage · Fan role by default</p>
+          </div>
+        </div>
+      )}
       {loadState === 'ready' && match && (
         <div className={`ask-widget ${askOpen ? 'ask-widget-open' : ''}`} id="ask-widget">
           {askOpen ? (
