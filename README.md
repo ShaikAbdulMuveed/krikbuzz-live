@@ -130,6 +130,8 @@ The app itself requires Node.js 20.19+; the standalone load-test script requires
 - `POST /api/matches/{id}/simulate` (admin role required)
 - WebSocket `/ws?matchId=<id>&since=<seq>`
 
+Signup immediately sends a six-digit email OTP. The contract-compatible response still contains `token` and `user`, plus `verificationRequired` and `message`, but the frontend does not sign the user in. That pending token can only be used for email verification; chat, predictions, profile, password, and email changes require a verified account. Login also rejects unverified users. Auth endpoints are rate-limited per client IP.
+
 The API test project covers scorecards, prediction scoring, fan-out, grounded question routing, commentary generation, and moderation decisions.
 
 ## Test logins

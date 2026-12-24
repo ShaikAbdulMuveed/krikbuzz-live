@@ -182,6 +182,11 @@ export interface AuthResponse {
   user: User
 }
 
+export interface SignupPendingResponse extends AuthResponse {
+  verificationRequired: true
+  message: string
+}
+
 export interface PredictionResponse {
   id: string
   innings: number

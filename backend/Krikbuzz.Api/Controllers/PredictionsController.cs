@@ -34,6 +34,16 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
         {
             return Unauthorized();
         }
+        var verified = await db.Users.AsNoTracking()
+            .AnyAsync(user => user.Id == userId && user.EmailVerified, cancellationToken);
+        if (!verified)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Verify your email before predicting.",
+                Detail = "Email verification protects leaderboard fairness."
+            });
+        }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var match = await db.LockMatchAsync(matchId, cancellationToken);

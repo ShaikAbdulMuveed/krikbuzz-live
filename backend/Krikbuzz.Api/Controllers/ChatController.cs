@@ -81,6 +81,20 @@ public sealed class ChatController(
         {
             return Unauthorized();
         }
+        var user = await db.Users.AsNoTracking()
+            .SingleOrDefaultAsync(candidate => candidate.Id == userId, cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+        if (!user.EmailVerified)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Verify your email before posting.",
+                Detail = "Email verification protects the fan community from fake accounts."
+            });
+        }
 
         var matchExists = await db.Matches.AsNoTracking()
             .AnyAsync(match => match.Id == matchId, cancellationToken);
@@ -112,7 +126,7 @@ public sealed class ChatController(
             });
         }
 
-        var userName = User.FindFirstValue(ClaimTypes.Name);
+        var userName = user.Name;
         if (string.IsNullOrWhiteSpace(userName))
         {
             return Unauthorized();

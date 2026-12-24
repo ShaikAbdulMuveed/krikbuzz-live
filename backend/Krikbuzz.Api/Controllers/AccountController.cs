@@ -29,6 +29,10 @@ public sealed class AccountController(
         {
             return Unauthorized();
         }
+        if (!user.EmailVerified)
+        {
+            return Forbid();
+        }
 
         var name = request.Name.Trim();
         if (name.Length == 0)
@@ -50,6 +54,10 @@ public sealed class AccountController(
         if (user is null)
         {
             return Unauthorized();
+        }
+        if (!user.EmailVerified)
+        {
+            return Forbid();
         }
 
         var verification = passwordHasher.VerifyHashedPassword(
@@ -131,9 +139,20 @@ public sealed class AccountController(
         {
             return Unauthorized();
         }
+        if (!user.EmailVerified)
+        {
+            return Forbid();
+        }
 
         var email = request.NewEmail.Trim();
-        var normalizedEmail = email.ToUpperInvariant();
+        if (!EmailValidator.TryNormalize(request.NewEmail, out email, out var normalizedEmail))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Enter a valid email address.",
+                Detail = "Use a complete address such as name@example.com."
+            });
+        }
         if (await db.Users.AnyAsync(
             candidate => candidate.NormalizedEmail == normalizedEmail && candidate.Id != user.Id,
             cancellationToken))
@@ -158,6 +177,10 @@ public sealed class AccountController(
         if (user is null)
         {
             return Unauthorized();
+        }
+        if (!user.EmailVerified)
+        {
+            return Forbid();
         }
 
         string email;

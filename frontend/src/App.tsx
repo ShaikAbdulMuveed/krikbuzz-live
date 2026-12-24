@@ -15,6 +15,7 @@ import {
   type OverSummary,
   type PredictionResponse,
   type Scorecard,
+  type SignupPendingResponse,
 } from './api'
 import './App.css'
 
@@ -412,6 +413,9 @@ function App() {
   const [authBusy, setAuthBusy] = useState(false)
   const [authError, setAuthError] = useState('')
   const [authMessage, setAuthMessage] = useState('')
+  const [signupPending, setSignupPending] = useState<SignupPendingResponse | null>(null)
+  const [signupCode, setSignupCode] = useState('')
+  const [emailTouched, setEmailTouched] = useState(false)
   const [profileName, setProfileName] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -744,7 +748,7 @@ function App() {
     setAuthError('')
     setAuthMessage('')
     try {
-      const response = await apiRequest<AuthResponse>(
+      const response = await apiRequest<AuthResponse | SignupPendingResponse>(
         `/api/auth/${authMode === 'signup' ? 'signup' : 'login'}`,
         {
           method: 'POST',
@@ -753,6 +757,12 @@ function App() {
             : { email: authEmail, password: authPassword }),
         },
       )
+      if ('verificationRequired' in response) {
+        setSignupPending(response)
+        setSignupCode('')
+        setAuthMessage(response.message)
+        return
+      }
       setAuth(response)
       sessionStorage.setItem(authStorageKey, JSON.stringify(response))
       setAuthPassword('')
@@ -760,6 +770,56 @@ function App() {
       setAuthOpen(false)
     } catch (error) {
       setAuthError(getErrorMessage(error, 'Could not sign you in.'))
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  async function confirmSignup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!signupPending) return
+
+    setAuthBusy(true)
+    setAuthError('')
+    try {
+      const response = await apiRequest<AuthResponse>(
+        '/api/auth/signup/confirm',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            email: signupPending.user.email,
+            password: authPassword,
+            code: signupCode,
+          }),
+        },
+      )
+      setAuth(response)
+      sessionStorage.setItem(authStorageKey, JSON.stringify(response))
+      setSignupPending(null)
+      setSignupCode('')
+      setAuthPassword('')
+      setAuthOpen(false)
+      setAuthMessage(`Email verified. Welcome, ${response.user.name}.`)
+    } catch (error) {
+      setAuthError(getErrorMessage(error, 'Could not verify your email.'))
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  async function resendSignupCode() {
+    if (!signupPending) return
+    setAuthBusy(true)
+    setAuthError('')
+    try {
+      await apiRequest(
+        '/api/account/email/verification',
+        { method: 'POST' },
+        signupPending.token,
+      )
+      setAuthMessage('A fresh verification code was sent to your email.')
+    } catch (error) {
+      setAuthError(getErrorMessage(error, 'Could not resend the code.'))
     } finally {
       setAuthBusy(false)
     }
@@ -1811,13 +1871,15 @@ function App() {
             </button>
             <span className="auth-modal-mark" aria-hidden="true">K</span>
             <p className="eyebrow">JOIN KRIKBUZZ LIVE</p>
-            <h2 id="auth-modal-heading">{authMode === 'signup' ? 'Create your fan account' : 'Welcome back, cricket fan'}</h2>
+            <h2 id="auth-modal-heading">{signupPending ? 'Verify your email' : authMode === 'signup' ? 'Create your fan account' : 'Welcome back, cricket fan'}</h2>
             <p className="auth-modal-copy">
-              {authMode === 'signup'
+              {signupPending
+                ? `We sent a six-digit code to ${signupPending.user.email}. Verify it to activate your fan account.`
+                : authMode === 'signup'
                 ? 'Predict the next over, join chat and follow the live match.'
                 : 'Sign in to make predictions and join the conversation.'}
             </p>
-            <div className="auth-tabs" role="group" aria-label="Account action">
+            {!signupPending && <div className="auth-tabs" role="group" aria-label="Account action">
               <button
                 className={authMode === 'login' ? 'auth-tab active-tab' : 'auth-tab'}
                 type="button"
@@ -1834,8 +1896,38 @@ function App() {
               >
                 Create account
               </button>
-            </div>
-            <form className="auth-form auth-modal-form" onSubmit={submitAuth}>
+            </div>}
+            {signupPending ? (
+              <form className="auth-form auth-modal-form" onSubmit={confirmSignup}>
+                <label>
+                  Six-digit verification code
+                  <input
+                    value={signupCode}
+                    onChange={(event) => setSignupCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    required
+                  />
+                </label>
+                {authError && <p className="inline-error" role="alert">{authError}</p>}
+                <button className="button button-dark button-full" type="submit" disabled={authBusy || signupCode.length !== 6}>
+                  {authBusy ? 'Verifying…' : 'Verify and activate account'}
+                </button>
+                <button className="forgot-password-link" type="button" disabled={authBusy} onClick={() => void resendSignupCode()}>
+                  Send a new code
+                </button>
+                {authMessage && <p className="success-copy" role="status">{authMessage}</p>}
+                <button className="auth-back-link" type="button" onClick={() => {
+                  setSignupPending(null)
+                  setSignupCode('')
+                  setAuthError('')
+                }}>
+                  Use a different email
+                </button>
+              </form>
+            ) : <form className="auth-form auth-modal-form" onSubmit={submitAuth}>
               {authMode === 'signup' && (
                 <label>
                   Display name
@@ -1855,11 +1947,19 @@ function App() {
                   ref={authEmailRef}
                   type="email"
                   value={authEmail}
-                  onChange={(event) => setAuthEmail(event.target.value)}
+                  onChange={(event) => {
+                    setAuthEmail(event.target.value)
+                    setEmailTouched(false)
+                  }}
+                  onBlur={() => setEmailTouched(true)}
+                  pattern="[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}"
                   autoComplete="email"
                   maxLength={320}
                   required
                 />
+                {emailTouched && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(authEmail) && (
+                  <small className="email-validation-error" role="alert">Enter a valid email such as name@example.com.</small>
+                )}
               </label>
               <label>
                 Password
@@ -1877,7 +1977,7 @@ function App() {
               <button className="button button-dark button-full" type="submit" disabled={authBusy}>
                 {authBusy ? 'Please wait…' : authMode === 'signup' ? 'Create fan account' : 'Sign in'}
               </button>
-            </form>
+            </form>}
             {authMode === 'login' && (
               <button className="forgot-password-link" type="button" onClick={() => {
                 setResetEmail(authEmail)

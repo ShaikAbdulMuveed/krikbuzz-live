@@ -4,6 +4,7 @@ using Krikbuzz.Api.Models;
 using Krikbuzz.Api.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -18,22 +19,81 @@ public sealed class AuthController(
     EmailOtpService emailOtpService) : ControllerBase
 {
     [HttpPost("signup")]
-    public async Task<ActionResult<AuthResponse>> Signup(
+    [EnableRateLimiting("auth")]
+    public async Task<ActionResult<SignupPendingResponse>> Signup(
         SignupRequest request,
         CancellationToken cancellationToken)
     {
-        var email = request.Email.Trim();
-        var normalizedEmail = email.ToUpperInvariant();
-        if (await db.Users.AnyAsync(user => user.NormalizedEmail == normalizedEmail, cancellationToken))
+        if (!EmailValidator.TryNormalize(request.Email, out var email, out var normalizedEmail))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Enter a valid email address.",
+                Detail = "Use a complete address such as name@example.com."
+            });
+        }
+        var name = request.Name.Trim();
+        if (name.Length == 0)
+        {
+            return BadRequest(new ProblemDetails { Title = "Display name cannot be blank." });
+        }
+        var existingUser = await db.Users.SingleOrDefaultAsync(
+            user => user.NormalizedEmail == normalizedEmail,
+            cancellationToken);
+        if (existingUser is not null && existingUser.EmailVerified)
         {
             return Conflict(new ProblemDetails { Title = "An account with this email already exists." });
+        }
+        if (existingUser is not null)
+        {
+            if (passwordHasher.VerifyHashedPassword(
+                existingUser,
+                existingUser.PasswordHash,
+                request.Password) == PasswordVerificationResult.Failed)
+            {
+                return Conflict(new ProblemDetails
+                {
+                    Title = "An unverified account already exists with this email.",
+                    Detail = "Sign in with the original password or reset the password."
+                });
+            }
+
+            try
+            {
+                await emailOtpService.RequestAsync(
+                    existingUser,
+                    EmailOtpPurposes.VerifyEmail,
+                    existingUser.Email,
+                    cancellationToken);
+            }
+            catch (EmailOtpException exception)
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new ProblemDetails
+                {
+                    Title = exception.Message
+                });
+            }
+            catch (EmailSenderException)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new ProblemDetails
+                {
+                    Title = "Verification email could not be sent."
+                });
+            }
+
+            var existingAuth = tokenService.CreateToken(existingUser);
+            return Ok(new SignupPendingResponse(
+                existingAuth.Token,
+                existingAuth.User,
+                true,
+                "A fresh verification code was sent. Complete activation below."));
         }
 
         var user = new AppUser
         {
             Email = email,
             NormalizedEmail = normalizedEmail,
-            Name = request.Name.Trim(),
+            Name = name,
             Role = UserRoles.Fan,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
@@ -54,15 +114,102 @@ public sealed class AuthController(
             return Conflict(new ProblemDetails { Title = "An account with this email already exists." });
         }
 
+        try
+        {
+            await emailOtpService.RequestAsync(
+                user,
+                EmailOtpPurposes.VerifyEmail,
+                user.Email,
+                cancellationToken);
+        }
+        catch (EmailOtpException exception)
+        {
+            db.Users.Remove(user);
+            await db.SaveChangesAsync(CancellationToken.None);
+            return StatusCode(StatusCodes.Status429TooManyRequests, new ProblemDetails
+            {
+                Title = exception.Message
+            });
+        }
+        catch (EmailSenderException)
+        {
+            db.Users.Remove(user);
+            await db.SaveChangesAsync(CancellationToken.None);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ProblemDetails
+            {
+                Title = "Verification email could not be sent.",
+                Detail = "Please try again shortly."
+            });
+        }
+
+        var pendingAuth = tokenService.CreateToken(user);
+        return Ok(new SignupPendingResponse(
+            pendingAuth.Token,
+            pendingAuth.User,
+            true,
+            "Enter the six-digit code sent to your email."));
+    }
+
+    [HttpPost("signup/confirm")]
+    public async Task<ActionResult<AuthResponse>> ConfirmSignup(
+        CompleteSignupRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!EmailValidator.TryNormalize(request.Email, out _, out var normalizedEmail))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "The verification code is invalid or has expired."
+            });
+        }
+
+        var user = await db.Users.SingleOrDefaultAsync(
+            account => account.NormalizedEmail == normalizedEmail,
+            cancellationToken);
+        if (user is null
+            || passwordHasher.VerifyHashedPassword(
+                user,
+                user.PasswordHash,
+                request.Password) == PasswordVerificationResult.Failed)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "The verification code is invalid or has expired."
+            });
+        }
+
+        if (!user.EmailVerified)
+        {
+            try
+            {
+                await emailOtpService.ConfirmAsync(
+                    user,
+                    EmailOtpPurposes.VerifyEmail,
+                    request.Code,
+                    cancellationToken);
+            }
+            catch (EmailOtpException exception)
+            {
+                return BadRequest(new ProblemDetails { Title = exception.Message });
+            }
+
+            user.EmailVerified = true;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
         return Ok(tokenService.CreateToken(user));
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<AuthResponse>> Login(
         LoginRequest request,
         CancellationToken cancellationToken)
     {
-        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        if (!EmailValidator.TryNormalize(request.Email, out _, out var normalizedEmail))
+        {
+            return Unauthorized(new ProblemDetails { Title = "Email or password is incorrect." });
+        }
         var user = await db.Users.SingleOrDefaultAsync(
             account => account.NormalizedEmail == normalizedEmail,
             cancellationToken);
@@ -84,15 +231,28 @@ public sealed class AuthController(
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        if (!user.EmailVerified)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Verify your email before signing in.",
+                Detail = "Use the verification code sent to this address."
+            });
+        }
+
         return Ok(tokenService.CreateToken(user));
     }
 
     [HttpPost("password/forgot")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> RequestPasswordReset(
         PasswordResetRequest request,
         CancellationToken cancellationToken)
     {
-        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        if (!EmailValidator.TryNormalize(request.Email, out _, out var normalizedEmail))
+        {
+            return NoContent();
+        }
         var user = await db.Users.SingleOrDefaultAsync(
             account => account.NormalizedEmail == normalizedEmail,
             cancellationToken);
@@ -127,7 +287,13 @@ public sealed class AuthController(
         CompletePasswordResetRequest request,
         CancellationToken cancellationToken)
     {
-        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        if (!EmailValidator.TryNormalize(request.Email, out _, out var normalizedEmail))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "The reset code is invalid or has expired."
+            });
+        }
         var user = await db.Users.SingleOrDefaultAsync(
             account => account.NormalizedEmail == normalizedEmail,
             cancellationToken);
