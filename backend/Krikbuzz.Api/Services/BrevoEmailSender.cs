@@ -1,9 +1,8 @@
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 
 namespace Krikbuzz.Api.Services;
 
-public sealed class ResendEmailSender(
+public sealed class BrevoEmailSender(
     HttpClient httpClient,
     IConfiguration configuration) : IEmailSender
 {
@@ -14,22 +13,23 @@ public sealed class ResendEmailSender(
         CancellationToken cancellationToken)
     {
         var apiKey = configuration["Email:ApiKey"];
-        var from = configuration["Email:From"];
-        if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(from))
+        var fromEmail = configuration["Email:From"];
+        var fromName = configuration["Email:FromName"] ?? "Krikbuzz Live";
+        if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(fromEmail))
         {
             throw new EmailSenderException("Email delivery is not configured.");
         }
 
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
-            "https://api.resend.com/emails");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            "https://api.brevo.com/v3/smtp/email");
+        request.Headers.Add("api-key", apiKey);
         request.Content = JsonContent.Create(new
         {
-            from,
-            to = new[] { email },
+            sender = new { name = fromName, email = fromEmail },
+            to = new[] { new { email } },
             subject = $"Krikbuzz Live: {purpose}",
-            text = $"Your Krikbuzz Live verification code is {code}. It expires in 10 minutes."
+            textContent = $"Your Krikbuzz Live verification code is {code}. It expires in 10 minutes."
         });
 
         HttpResponseMessage response;

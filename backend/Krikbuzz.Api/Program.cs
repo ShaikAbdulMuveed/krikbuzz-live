@@ -39,7 +39,7 @@ builder.Services.AddSingleton<DemoMatchSimulator>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<DemoMatchSimulator>());
 builder.Services.AddHttpClient<IAiChatCompletionClient, OpenAiCompatibleChatCompletionClient>(
     client => client.Timeout = TimeSpan.FromSeconds(8));
-builder.Services.AddHttpClient<IEmailSender, ResendEmailSender>(
+builder.Services.AddHttpClient<IEmailSender, BrevoEmailSender>(
     client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddScoped<EmailOtpService>();
 builder.Services.AddScoped<ChatModerator>();

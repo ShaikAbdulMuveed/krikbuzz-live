@@ -34,6 +34,8 @@ services:
         sync: false
       - key: Email__From
         sync: false
+      - key: Email__FromName
+        value: Krikbuzz Live
       - key: Email__OtpSecret
         generateValue: true
 

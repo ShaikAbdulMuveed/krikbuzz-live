@@ -25,7 +25,7 @@ This is an in-progress project, not production-ready. The UI and API are deploye
 - Node.js 20.19+ and npm
 - PostgreSQL 18 (or a compatible supported PostgreSQL release)
 - An OpenAI-compatible chat-completions provider and API key for moderation and Ask the match; AI replacement commentary is optional because ball-data templates remain available
-- Optional Resend API credentials and a verified sender address for email verification and password reset
+- Optional Brevo API credentials and a verified single sender email for email verification and password reset
 
 ## Local setup
 
@@ -41,8 +41,9 @@ dotnet user-secrets set "AI:ApiKey" "<provider-api-key>" --project .\backend\Kri
 dotnet user-secrets set "AI:ModerationModel" "<provider-model-id>" --project .\backend\Krikbuzz.Api
 dotnet user-secrets set "AI:AskModel" "<provider-model-id>" --project .\backend\Krikbuzz.Api
 dotnet user-secrets set "AI:CommentaryModel" "<provider-model-id>" --project .\backend\Krikbuzz.Api
-dotnet user-secrets set "Email:ApiKey" "<resend-api-key>" --project .\backend\Krikbuzz.Api
-dotnet user-secrets set "Email:From" "Krikbuzz Live <noreply@your-verified-domain.example>" --project .\backend\Krikbuzz.Api
+dotnet user-secrets set "Email:ApiKey" "<brevo-api-key>" --project .\backend\Krikbuzz.Api
+dotnet user-secrets set "Email:From" "<verified-sender@gmail.com>" --project .\backend\Krikbuzz.Api
+dotnet user-secrets set "Email:FromName" "Krikbuzz Live" --project .\backend\Krikbuzz.Api
 dotnet user-secrets set "Email:OtpSecret" "<random-secret-at-least-32-bytes>" --project .\backend\Krikbuzz.Api
 ```
 
@@ -67,7 +68,7 @@ The frontend API base defaults to `http://localhost:5120`. For another API URL, 
 
 The root `render.yaml` describes the Free Render web service and PostgreSQL database in Singapore. The Docker image serves the React UI and ASP.NET API from one HTTPS origin; it keeps the existing .NET backend and uses the Render database connection securely. The live demo is [krikbuzz-live-ajc0.onrender.com](https://krikbuzz-live-ajc0.onrender.com).
 
-The Blueprint was created from the public repository URL, so pushes do not automatically deploy; use Render's Manual sync after future changes. Both resources are on the Free plan, and no payment details were entered. Render generated the JWT secret and wired the database connection. The bootstrap admin, Gemini key, endpoint, and feature model IDs are configured through the Render dashboard—not this repository. Resend credentials and the verified sender address are also deployment-only secrets and can be added as `Email__ApiKey`, `Email__From`, and `Email__OtpSecret`. The service health endpoint returns `{"status":"ok"}`.
+The Blueprint was created from the public repository URL, so pushes do not automatically deploy; use Render's Manual sync after future changes. Both resources are on the Free plan, and no payment details were entered. Render generated the JWT secret and wired the database connection. The bootstrap admin, Gemini key, endpoint, and feature model IDs are configured through the Render dashboard—not this repository. Brevo credentials and the verified sender email are deployment-only settings and can be added as `Email__ApiKey`, `Email__From`, `Email__FromName`, and `Email__OtpSecret`. The service health endpoint returns `{"status":"ok"}`.
 
 This is suitable only as a temporary demo host: Render may sleep the web service after 15 minutes without inbound traffic and take about a minute to wake it. A cold start can delay WebSocket connections; wait for the service to wake before running the load check. The live simulator pauses while the service sleeps. Free Render PostgreSQL has a 1 GB limit and expires after 30 days. See [Render Free limitations](https://render.com/docs/free).
 
