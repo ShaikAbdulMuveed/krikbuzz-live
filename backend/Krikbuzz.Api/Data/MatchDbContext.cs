@@ -14,6 +14,7 @@ public sealed class MatchDbContext(DbContextOptions<MatchDbContext> options) : D
     public DbSet<Prediction> Predictions => Set<Prediction>();
 
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<EmailOtp> EmailOtps => Set<EmailOtp>();
 
     public Task<Match?> LockMatchAsync(string matchId, CancellationToken cancellationToken) =>
         Matches.FromSqlInterpolated(
@@ -107,6 +108,20 @@ public sealed class MatchDbContext(DbContextOptions<MatchDbContext> options) : D
                 .HasForeignKey(message => message.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(message => new { message.MatchId, message.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<EmailOtp>(entity =>
+        {
+            entity.HasKey(otp => otp.Id);
+            entity.Property(otp => otp.Purpose).HasMaxLength(32).IsRequired();
+            entity.Property(otp => otp.DestinationEmail).HasMaxLength(320).IsRequired();
+            entity.Property(otp => otp.CodeHash).HasMaxLength(64).IsRequired();
+            entity.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(otp => otp.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(otp => new { otp.UserId, otp.Purpose });
+            entity.HasIndex(otp => otp.ExpiresAtUtc);
         });
     }
 }

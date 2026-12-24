@@ -14,7 +14,8 @@ namespace Krikbuzz.Api.Controllers;
 public sealed class AuthController(
     MatchDbContext db,
     IPasswordHasher<AppUser> passwordHasher,
-    JwtTokenService tokenService) : ControllerBase
+    JwtTokenService tokenService,
+    EmailOtpService emailOtpService) : ControllerBase
 {
     [HttpPost("signup")]
     public async Task<ActionResult<AuthResponse>> Signup(
@@ -84,5 +85,75 @@ public sealed class AuthController(
         }
 
         return Ok(tokenService.CreateToken(user));
+    }
+
+    [HttpPost("password/forgot")]
+    public async Task<IActionResult> RequestPasswordReset(
+        PasswordResetRequest request,
+        CancellationToken cancellationToken)
+    {
+        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        var user = await db.Users.SingleOrDefaultAsync(
+            account => account.NormalizedEmail == normalizedEmail,
+            cancellationToken);
+        if (user is not null)
+        {
+            try
+            {
+                await emailOtpService.RequestAsync(
+                    user,
+                    EmailOtpPurposes.ResetPassword,
+                    user.Email,
+                    cancellationToken);
+            }
+            catch (EmailOtpException)
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+            catch (EmailSenderException)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new ProblemDetails
+                {
+                    Title = "Email delivery is unavailable."
+                });
+            }
+        }
+
+        return NoContent();
+    }
+
+    [HttpPost("password/reset")]
+    public async Task<IActionResult> ResetPassword(
+        CompletePasswordResetRequest request,
+        CancellationToken cancellationToken)
+    {
+        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        var user = await db.Users.SingleOrDefaultAsync(
+            account => account.NormalizedEmail == normalizedEmail,
+            cancellationToken);
+        if (user is null)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "The reset code is invalid or has expired."
+            });
+        }
+
+        try
+        {
+            await emailOtpService.ConfirmAsync(
+                user,
+                EmailOtpPurposes.ResetPassword,
+                request.Code,
+                cancellationToken);
+        }
+        catch (EmailOtpException exception)
+        {
+            return BadRequest(new ProblemDetails { Title = exception.Message });
+        }
+
+        user.PasswordHash = passwordHasher.HashPassword(user, request.NewPassword);
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
     }
 }

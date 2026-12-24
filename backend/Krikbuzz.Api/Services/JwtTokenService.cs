@@ -36,6 +36,11 @@ public sealed class JwtTokenService(IConfiguration configuration)
 
         return new AuthResponse(
             tokenValue,
-            new UserResponse(user.Id, user.Email, user.Name, user.Role));
+            new UserResponse(
+                user.Id,
+                user.Email,
+                user.Name,
+                user.Role,
+                user.EmailVerified));
     }
 }

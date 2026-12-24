@@ -14,6 +14,8 @@ public sealed class AppUser
 
     public string Role { get; set; } = UserRoles.Fan;
 
+    public bool EmailVerified { get; set; }
+
     public DateTimeOffset CreatedAtUtc { get; set; }
 }
 

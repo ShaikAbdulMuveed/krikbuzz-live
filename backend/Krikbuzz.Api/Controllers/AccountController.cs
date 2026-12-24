@@ -16,7 +16,8 @@ namespace Krikbuzz.Api.Controllers;
 public sealed class AccountController(
     MatchDbContext db,
     IPasswordHasher<AppUser> passwordHasher,
-    JwtTokenService tokenService) : ControllerBase
+    JwtTokenService tokenService,
+    EmailOtpService emailOtpService) : ControllerBase
 {
     [HttpPatch("profile")]
     public async Task<ActionResult<AuthResponse>> UpdateProfile(
@@ -66,6 +67,159 @@ public sealed class AccountController(
         user.PasswordHash = passwordHasher.HashPassword(user, request.NewPassword);
         await db.SaveChangesAsync(cancellationToken);
         return Ok(tokenService.CreateToken(user));
+    }
+
+    [HttpPost("email/verification")]
+    public async Task<IActionResult> RequestEmailVerification(
+        CancellationToken cancellationToken)
+    {
+        var user = await GetCurrentUserAsync(cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (user.EmailVerified)
+        {
+            return Conflict(new ProblemDetails { Title = "This email is already verified." });
+        }
+
+        return await RequestOtpAsync(
+            user,
+            EmailOtpPurposes.VerifyEmail,
+            user.Email,
+            "Email verification code sent.",
+            cancellationToken);
+    }
+
+    [HttpPost("email/verification/confirm")]
+    public async Task<ActionResult<AuthResponse>> ConfirmEmailVerification(
+        EmailOtpConfirmationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var user = await GetCurrentUserAsync(cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            await emailOtpService.ConfirmAsync(
+                user,
+                EmailOtpPurposes.VerifyEmail,
+                request.Code,
+                cancellationToken);
+        }
+        catch (EmailOtpException exception)
+        {
+            return BadRequest(new ProblemDetails { Title = exception.Message });
+        }
+
+        user.EmailVerified = true;
+        await db.SaveChangesAsync(cancellationToken);
+        return Ok(tokenService.CreateToken(user));
+    }
+
+    [HttpPost("email/change")]
+    public async Task<IActionResult> RequestEmailChange(
+        EmailChangeRequest request,
+        CancellationToken cancellationToken)
+    {
+        var user = await GetCurrentUserAsync(cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var email = request.NewEmail.Trim();
+        var normalizedEmail = email.ToUpperInvariant();
+        if (await db.Users.AnyAsync(
+            candidate => candidate.NormalizedEmail == normalizedEmail && candidate.Id != user.Id,
+            cancellationToken))
+        {
+            return Conflict(new ProblemDetails { Title = "That email is already in use." });
+        }
+
+        return await RequestOtpAsync(
+            user,
+            EmailOtpPurposes.ChangeEmail,
+            email,
+            "Email change code sent.",
+            cancellationToken);
+    }
+
+    [HttpPost("email/change/confirm")]
+    public async Task<ActionResult<AuthResponse>> ConfirmEmailChange(
+        EmailOtpConfirmationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var user = await GetCurrentUserAsync(cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        string email;
+        try
+        {
+            email = await emailOtpService.ConfirmAsync(
+                user,
+                EmailOtpPurposes.ChangeEmail,
+                request.Code,
+                cancellationToken);
+        }
+        catch (EmailOtpException exception)
+        {
+            return BadRequest(new ProblemDetails { Title = exception.Message });
+        }
+
+        var normalizedEmail = email.ToUpperInvariant();
+        if (await db.Users.AnyAsync(
+            candidate => candidate.NormalizedEmail == normalizedEmail && candidate.Id != user.Id,
+            cancellationToken))
+        {
+            return Conflict(new ProblemDetails { Title = "That email is already in use." });
+        }
+
+        user.Email = email;
+        user.NormalizedEmail = normalizedEmail;
+        user.EmailVerified = true;
+        await db.SaveChangesAsync(cancellationToken);
+        return Ok(tokenService.CreateToken(user));
+    }
+
+    private async Task<IActionResult> RequestOtpAsync(
+        AppUser user,
+        string purpose,
+        string destinationEmail,
+        string purposeLabel,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await emailOtpService.RequestAsync(
+                user,
+                purpose,
+                destinationEmail,
+                cancellationToken);
+            return Ok(new { message = purposeLabel });
+        }
+        catch (EmailOtpException exception)
+        {
+            return StatusCode(StatusCodes.Status429TooManyRequests, new ProblemDetails
+            {
+                Title = exception.Message
+            });
+        }
+        catch (EmailSenderException exception)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ProblemDetails
+            {
+                Title = "Email delivery is unavailable.",
+                Detail = exception.Message
+            });
+        }
     }
 
     private async Task<AppUser?> GetCurrentUserAsync(CancellationToken cancellationToken)

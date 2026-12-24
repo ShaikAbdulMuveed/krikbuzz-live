@@ -30,6 +30,12 @@ services:
         sync: false
       - key: AI__CommentaryModel
         sync: false
+      - key: Email__ApiKey
+        sync: false
+      - key: Email__From
+        sync: false
+      - key: Email__OtpSecret
+        generateValue: true
 
 databases:
   - name: krikbuzz-db

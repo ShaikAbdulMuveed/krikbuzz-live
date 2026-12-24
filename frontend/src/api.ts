@@ -174,6 +174,7 @@ export interface User {
   email: string
   name: string
   role: 'fan' | 'admin'
+  emailVerified: boolean
 }
 
 export interface AuthResponse {

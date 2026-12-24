@@ -404,6 +404,7 @@ function App() {
   const [authOpen, setAuthOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
   const [authName, setAuthName] = useState('')
   const [authEmail, setAuthEmail] = useState('')
@@ -417,6 +418,18 @@ function App() {
   const [profileBusy, setProfileBusy] = useState(false)
   const [profileError, setProfileError] = useState('')
   const [profileMessage, setProfileMessage] = useState('')
+  const [verificationCode, setVerificationCode] = useState('')
+  const [verificationPending, setVerificationPending] = useState(false)
+  const [newEmail, setNewEmail] = useState('')
+  const [emailChangeCode, setEmailChangeCode] = useState('')
+  const [emailChangePending, setEmailChangePending] = useState(false)
+  const [resetEmail, setResetEmail] = useState('')
+  const [resetCode, setResetCode] = useState('')
+  const [resetPassword, setResetPassword] = useState('')
+  const [resetCodeSent, setResetCodeSent] = useState(false)
+  const [resetBusy, setResetBusy] = useState(false)
+  const [resetError, setResetError] = useState('')
+  const [resetMessage, setResetMessage] = useState('')
   const [bucket, setBucket] = useState<PredictionBucket>('0-5')
   const [prediction, setPrediction] = useState<PredictionResponse | null>(null)
   const [predictionBusy, setPredictionBusy] = useState(false)
@@ -536,17 +549,20 @@ function App() {
   }, [authMode, authOpen])
 
   useEffect(() => {
-    if (!settingsOpen) return
+    if (!settingsOpen && !resetOpen) return
     document.body.classList.add('modal-open')
     const closeSettings = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') setSettingsOpen(false)
+      if (event.key === 'Escape') {
+        setSettingsOpen(false)
+        setResetOpen(false)
+      }
     }
     window.addEventListener('keydown', closeSettings)
     return () => {
       document.body.classList.remove('modal-open')
       window.removeEventListener('keydown', closeSettings)
     }
-  }, [settingsOpen])
+  }, [resetOpen, settingsOpen])
 
   useEffect(() => {
     let active = true
@@ -919,6 +935,142 @@ function App() {
       setProfileError(getErrorMessage(error, 'Could not change your password.'))
     } finally {
       setProfileBusy(false)
+    }
+  }
+
+  async function requestEmailVerification() {
+    if (!auth) return
+    setProfileBusy(true)
+    setProfileError('')
+    setProfileMessage('')
+    try {
+      await apiRequest(
+        '/api/account/email/verification',
+        { method: 'POST' },
+        auth.token,
+      )
+      setVerificationPending(true)
+      setProfileMessage('Check your email for a six-digit verification code.')
+    } catch (error) {
+      setProfileError(getErrorMessage(error, 'Could not send a verification code.'))
+    } finally {
+      setProfileBusy(false)
+    }
+  }
+
+  async function confirmEmailVerification(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!auth) return
+    setProfileBusy(true)
+    setProfileError('')
+    try {
+      const response = await apiRequest<AuthResponse>(
+        '/api/account/email/verification/confirm',
+        { method: 'POST', body: JSON.stringify({ code: verificationCode }) },
+        auth.token,
+      )
+      setAuth(response)
+      sessionStorage.setItem(authStorageKey, JSON.stringify(response))
+      setVerificationPending(false)
+      setVerificationCode('')
+      setProfileMessage('Email verified successfully.')
+    } catch (error) {
+      setProfileError(getErrorMessage(error, 'Could not verify your email.'))
+    } finally {
+      setProfileBusy(false)
+    }
+  }
+
+  async function requestEmailChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!auth) return
+    setProfileBusy(true)
+    setProfileError('')
+    setProfileMessage('')
+    try {
+      await apiRequest(
+        '/api/account/email/change',
+        { method: 'POST', body: JSON.stringify({ newEmail: newEmail.trim() }) },
+        auth.token,
+      )
+      setEmailChangePending(true)
+      setProfileMessage('Check the new address for a six-digit code.')
+    } catch (error) {
+      setProfileError(getErrorMessage(error, 'Could not start the email change.'))
+    } finally {
+      setProfileBusy(false)
+    }
+  }
+
+  async function confirmEmailChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!auth) return
+    setProfileBusy(true)
+    setProfileError('')
+    try {
+      const response = await apiRequest<AuthResponse>(
+        '/api/account/email/change/confirm',
+        { method: 'POST', body: JSON.stringify({ code: emailChangeCode }) },
+        auth.token,
+      )
+      setAuth(response)
+      sessionStorage.setItem(authStorageKey, JSON.stringify(response))
+      setEmailChangePending(false)
+      setEmailChangeCode('')
+      setNewEmail('')
+      setProfileMessage('Email address changed and verified.')
+    } catch (error) {
+      setProfileError(getErrorMessage(error, 'Could not change your email.'))
+    } finally {
+      setProfileBusy(false)
+    }
+  }
+
+  async function requestPasswordReset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setResetBusy(true)
+    setResetError('')
+    setResetMessage('')
+    try {
+      await apiRequest('/api/auth/password/forgot', {
+        method: 'POST',
+        body: JSON.stringify({ email: resetEmail.trim() }),
+      })
+      setResetCodeSent(true)
+      setResetMessage('If that account exists, a six-digit code has been sent.')
+    } catch (error) {
+      setResetError(getErrorMessage(error, 'Could not request a reset code.'))
+    } finally {
+      setResetBusy(false)
+    }
+  }
+
+  async function completePasswordReset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setResetBusy(true)
+    setResetError('')
+    try {
+      await apiRequest('/api/auth/password/reset', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: resetEmail.trim(),
+          code: resetCode,
+          newPassword: resetPassword,
+        }),
+      })
+      setResetMessage('Password changed. You can now sign in.')
+      setResetCodeSent(false)
+      setResetCode('')
+      setResetPassword('')
+      setAuthMode('login')
+      window.setTimeout(() => {
+        setResetOpen(false)
+        setAuthOpen(true)
+      }, 800)
+    } catch (error) {
+      setResetError(getErrorMessage(error, 'Could not reset your password.'))
+    } finally {
+      setResetBusy(false)
     }
   }
 
@@ -1524,10 +1676,50 @@ function App() {
               <label>
                 Email
                 <input value={auth.user.email} disabled />
-                <small>Email changes will require verification in the next update.</small>
+                <small className={auth.user.emailVerified ? 'verified-status' : 'unverified-status'}>
+                  {auth.user.emailVerified ? 'Verified email' : 'Not verified yet'}
+                </small>
               </label>
               <button className="button button-primary" type="submit" disabled={profileBusy || profileName.trim().length === 0}>Save profile</button>
             </form>
+            {!auth.user.emailVerified && (
+              <div className="settings-form">
+                <div className="settings-section-heading"><strong>Verify your email</strong></div>
+                {!verificationPending ? (
+                  <button className="button button-primary" type="button" disabled={profileBusy} onClick={() => void requestEmailVerification()}>
+                    Send verification code
+                  </button>
+                ) : (
+                  <form className="otp-inline-form" onSubmit={confirmEmailVerification}>
+                    <label>
+                      Six-digit code
+                      <input value={verificationCode} onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" required />
+                    </label>
+                    <button className="button button-primary" type="submit" disabled={profileBusy}>Verify email</button>
+                  </form>
+                )}
+              </div>
+            )}
+            <div className="settings-form">
+              <div className="settings-section-heading"><strong>Change email</strong></div>
+              {!emailChangePending ? (
+                <form className="settings-form-nested" onSubmit={requestEmailChange}>
+                  <label>
+                    New email
+                    <input type="email" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} autoComplete="email" required />
+                  </label>
+                  <button className="button button-quiet" type="submit" disabled={profileBusy}>Send code</button>
+                </form>
+              ) : (
+                <form className="otp-inline-form" onSubmit={confirmEmailChange}>
+                  <label>
+                    Code sent to {newEmail}
+                    <input value={emailChangeCode} onChange={(event) => setEmailChangeCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" required />
+                  </label>
+                  <button className="button button-primary" type="submit" disabled={profileBusy}>Confirm new email</button>
+                </form>
+              )}
+            </div>
             <form className="settings-form settings-password" onSubmit={changePassword}>
               <div className="settings-section-heading"><strong>Change password</strong></div>
               <label>
@@ -1638,8 +1830,43 @@ function App() {
                 {authBusy ? 'Please wait…' : authMode === 'signup' ? 'Create fan account' : 'Sign in'}
               </button>
             </form>
+            {authMode === 'login' && (
+              <button className="forgot-password-link" type="button" onClick={() => {
+                setResetEmail(authEmail)
+                setAuthOpen(false)
+                setResetOpen(true)
+              }}>
+                Forgot password?
+              </button>
+            )}
             <p className="auth-trust-copy">Secure password storage · Fan role by default</p>
           </div>
+        </div>
+      )}
+      {resetOpen && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setResetOpen(false)
+        }}>
+          <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="reset-heading">
+            <button className="modal-close" type="button" aria-label="Close password reset" onClick={() => setResetOpen(false)}>×</button>
+            <p className="eyebrow">SECURE ACCOUNT RECOVERY</p>
+            <h2 id="reset-heading">{resetCodeSent ? 'Enter your reset code' : 'Reset your password'}</h2>
+            <p className="auth-modal-copy">{resetCodeSent ? 'Enter the six-digit code from your email and choose a new password.' : 'We will email a short-lived six-digit code to your account address.'}</p>
+            {!resetCodeSent ? (
+              <form className="auth-form" onSubmit={requestPasswordReset}>
+                <label>Email<input type="email" value={resetEmail} onChange={(event) => setResetEmail(event.target.value)} autoComplete="email" required /></label>
+                <button className="button button-dark button-full" type="submit" disabled={resetBusy}>{resetBusy ? 'Sending…' : 'Send reset code'}</button>
+              </form>
+            ) : (
+              <form className="auth-form" onSubmit={completePasswordReset}>
+                <label>Six-digit code<input value={resetCode} onChange={(event) => setResetCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" required /></label>
+                <label>New password<input type="password" value={resetPassword} onChange={(event) => setResetPassword(event.target.value)} minLength={8} autoComplete="new-password" required /></label>
+                <button className="button button-dark button-full" type="submit" disabled={resetBusy}>{resetBusy ? 'Updating…' : 'Set new password'}</button>
+              </form>
+            )}
+            {resetError && <p className="inline-error" role="alert">{resetError}</p>}
+            {resetMessage && <p className="success-copy" role="status">{resetMessage}</p>}
+          </section>
         </div>
       )}
       {loadState === 'ready' && match && (

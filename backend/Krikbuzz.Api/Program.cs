@@ -39,6 +39,9 @@ builder.Services.AddSingleton<DemoMatchSimulator>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<DemoMatchSimulator>());
 builder.Services.AddHttpClient<IAiChatCompletionClient, OpenAiCompatibleChatCompletionClient>(
     client => client.Timeout = TimeSpan.FromSeconds(8));
+builder.Services.AddHttpClient<IEmailSender, ResendEmailSender>(
+    client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddScoped<EmailOtpService>();
 builder.Services.AddScoped<ChatModerator>();
 builder.Services.AddScoped<AskMatchService>();
 builder.Services.AddScoped<AiCommentaryGenerator>();
@@ -133,6 +136,7 @@ await using (var scope = app.Services.CreateAsyncScope())
                 NormalizedEmail = normalizedEmail,
                 Name = "Match Administrator",
                 Role = UserRoles.Admin,
+                EmailVerified = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
             var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>();
@@ -144,6 +148,11 @@ await using (var scope = app.Services.CreateAsyncScope())
         {
             throw new InvalidOperationException(
                 "The configured bootstrap admin email already belongs to a non-admin user.");
+        }
+        else if (!admin.EmailVerified)
+        {
+            admin.EmailVerified = true;
+            await db.SaveChangesAsync();
         }
     }
 }

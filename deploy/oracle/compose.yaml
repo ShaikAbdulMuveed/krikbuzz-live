@@ -33,6 +33,9 @@ services:
       AI__AskModel: ${AI_ASK_MODEL:-}
       AI__ModerationModel: ${AI_MODERATION_MODEL:-}
       AI__CommentaryModel: ${AI_COMMENTARY_MODEL:-}
+      Email__ApiKey: ${EMAIL_API_KEY:-}
+      Email__From: ${EMAIL_FROM:-}
+      Email__OtpSecret: ${EMAIL_OTP_SECRET:-}
     ports:
       - "127.0.0.1:8080:8080"
 

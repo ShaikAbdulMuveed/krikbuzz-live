@@ -1830,6 +1830,44 @@ a:focus-visible {
   padding-bottom: 0;
 }
 
+.settings-form-nested,
+.otp-inline-form {
+  display: grid;
+  gap: 10px;
+}
+
+.settings-form-nested .button,
+.otp-inline-form .button {
+  justify-self: start;
+}
+
+.verified-status {
+  color: #397344 !important;
+  font-weight: 700;
+}
+
+.unverified-status {
+  color: #a36e26 !important;
+  font-weight: 700;
+}
+
+.forgot-password-link {
+  margin: 13px auto 0;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: #477a4f;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.forgot-password-link:hover {
+  color: #245f34;
+  text-decoration: underline;
+}
+
 .auth-tabs {
   display: flex;
   gap: 4px;
