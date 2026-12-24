@@ -36,7 +36,7 @@ public static class PredictionMarketService
                 "Next over",
                 next is null
                     ? "Next over opens with the next innings"
-                    : $"How many runs in innings {next.Value.Innings}, over {next.Value.Over}?",
+                    : $"How many runs in the {InningsLabel(next.Value.Innings)}, over {next.Value.Over}?",
                 next?.Innings ?? innings,
                 next?.Over ?? 20,
                 next is null,
@@ -72,6 +72,9 @@ public static class PredictionMarketService
         new(id, label, prompt, innings, over, locked, values.Select(Option).ToList());
 
     private static PredictionMarketOption Option(string value) => new(value, value);
+
+    private static string InningsLabel(int innings) =>
+        innings % 2 == 1 ? "first innings" : "second innings";
 
     private static async Task<(int Innings, int Over)?> GetNextOverAsync(
         MatchDbContext db,
