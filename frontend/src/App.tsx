@@ -2531,7 +2531,7 @@ function App() {
 
               </div>
 
-              <aside className="side-column" aria-label="Match interaction panels">
+              <aside className="side-column" id="fan-zone" aria-label="Match interaction panels">
                 <section className="panel fan-pulse-panel" aria-labelledby="fan-pulse-heading">
                   <div className="section-heading compact-heading">
                     <div>
@@ -2607,7 +2607,7 @@ function App() {
                   <p className="leaderboard-footnote">Updates automatically · points are scored when the over ends</p>
                 </section>
 
-                <section className="panel chat-panel" id="fan-zone" aria-labelledby="chat-heading">
+                <section className="panel chat-panel" aria-labelledby="chat-heading">
                   <div className="section-heading compact-heading">
                     <div>
                       <p className="eyebrow">THE STANDS ARE OPEN</p>
