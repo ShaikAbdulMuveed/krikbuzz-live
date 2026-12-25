@@ -49,6 +49,10 @@ public sealed class PushNotificationWorker(
                         payload,
                         vapid,
                         stoppingToken);
+                    logger.LogInformation(
+                        "Sent wicket Web Push notification for match {MatchId} to subscription {SubscriptionId}.",
+                        wicket.MatchId,
+                        saved.Id);
                 }
                 catch (WebPushException exception) when (
                     exception.StatusCode is System.Net.HttpStatusCode.Gone
