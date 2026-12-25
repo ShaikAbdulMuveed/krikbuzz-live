@@ -24,7 +24,12 @@ import './App.css'
 type LoadState = 'loading' | 'ready' | 'error'
 type ConnectionState = 'connecting' | 'connected' | 'reconnecting'
 type PredictionBucket = '0-5' | '6-10' | '11+'
-type MatchAlert = { kind: 'wicket' | 'boundary'; message: string }
+type MatchAlert = {
+  kind: 'wicket' | 'boundary'
+  headline: string
+  message: string
+  over: string
+}
 
 const recentBallLimit = 24
 const wicketsPerInnings = 10
@@ -859,6 +864,7 @@ function App() {
   async function toggleMatchAlerts() {
     if (matchAlertsEnabled) {
       setMatchAlertsEnabled(false)
+      window.speechSynthesis?.cancel()
       return
     }
 
@@ -866,7 +872,12 @@ function App() {
       if (!audioContextRef.current) audioContextRef.current = new AudioContext()
       await audioContextRef.current.resume()
     } catch {
-      setLiveAlert({ kind: 'boundary', message: 'Sound alerts are unavailable in this browser. Visual alerts are still on.' })
+      setLiveAlert({
+        kind: 'boundary',
+        headline: 'VISUAL ALERTS ON',
+        message: 'Sound is unavailable in this browser, but match effects are still enabled.',
+        over: 'READY',
+      })
     }
     if ('Notification' in window && Notification.permission === 'default') {
       await Notification.requestPermission()
@@ -884,15 +895,29 @@ function App() {
     const message = kind === 'wicket'
       ? `${ball.dismissedBatterName ?? ball.batterName} is out · ${ball.over}.${ball.ball}`
       : `${ball.batterName} scores ${ball.batterRuns} · ${ball.over}.${ball.ball}`
-    setLiveAlert({ kind, message })
+    setLiveAlert({
+      kind,
+      headline: kind === 'wicket'
+        ? 'WICKET!'
+        : ball.batterRuns === 6
+          ? 'SIX!'
+          : 'FOUR!',
+      message,
+      over: `${ball.over}.${ball.ball}`,
+    })
     if (alertTimerRef.current !== null) window.clearTimeout(alertTimerRef.current)
     alertTimerRef.current = window.setTimeout(() => setLiveAlert(null), 5000)
     playAlertSound(kind)
+    announceLiveAlert(ball, kind)
+    navigator.vibrate?.(kind === 'wicket' ? [120, 70, 180] : [90, 50, 90])
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification(`${title} · Krikbuzz Live`, {
         body: message,
         tag: `krikbuzz-${ball.seq}`,
         silent: false,
+        icon: '/favicon.svg',
+        badge: '/favicon.svg',
+        requireInteraction: kind === 'wicket',
       })
     }
   }
@@ -900,21 +925,44 @@ function App() {
   function playAlertSound(kind: MatchAlert['kind']) {
     const context = audioContextRef.current
     if (!context || context.state !== 'running') return
-    const notes = kind === 'wicket' ? [440, 330, 220] : [660, 880]
+    const notes = kind === 'wicket'
+      ? [523, 392, 294, 196]
+      : [523, 659, 784, 1047]
     notes.forEach((frequency, index) => {
       const start = context.currentTime + index * 0.13
       const oscillator = context.createOscillator()
       const gain = context.createGain()
-      oscillator.type = kind === 'wicket' ? 'sawtooth' : 'sine'
+      oscillator.type = kind === 'wicket' ? 'sawtooth' : 'triangle'
       oscillator.frequency.setValueAtTime(frequency, start)
       gain.gain.setValueAtTime(0.0001, start)
-      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.015)
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16)
+      gain.gain.exponentialRampToValueAtTime(0.32, start + 0.015)
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.2)
       oscillator.connect(gain)
       gain.connect(context.destination)
       oscillator.start(start)
-      oscillator.stop(start + 0.18)
+      oscillator.stop(start + 0.22)
     })
+  }
+
+  function announceLiveAlert(ball: Ball, kind: MatchAlert['kind']) {
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return
+    const text = kind === 'wicket'
+      ? `Wicket. ${ball.dismissedBatterName ?? ball.batterName} is out.`
+      : `${ball.batterRuns === 6 ? 'That is a six' : 'Four runs'}. ${ball.batterName}!`
+    window.setTimeout(() => {
+      if (!matchAlertsEnabledRef.current) return
+      window.speechSynthesis.cancel()
+      const utterance = new SpeechSynthesisUtterance(text)
+      const voices = window.speechSynthesis.getVoices()
+      utterance.voice = voices.find((voice) => voice.lang.toLowerCase() === 'en-in')
+        ?? voices.find((voice) => voice.lang.toLowerCase().startsWith('en'))
+        ?? null
+      utterance.lang = utterance.voice?.lang ?? 'en-IN'
+      utterance.rate = 0.92
+      utterance.pitch = kind === 'wicket' ? 0.78 : 1.12
+      utterance.volume = 1
+      window.speechSynthesis.speak(utterance)
+    }, 650)
   }
 
   async function confirmSignup(event: FormEvent<HTMLFormElement>) {
@@ -1599,8 +1647,19 @@ function App() {
       </header>
       {liveAlert && (
         <div className={`live-match-alert alert-${liveAlert.kind}`} role="status" aria-live="assertive">
-          <strong>{liveAlert.kind === 'wicket' ? 'WICKET' : 'BOUNDARY'}</strong>
-          <span>{liveAlert.message}</span>
+          <div className="alert-backdrop" aria-hidden="true" />
+          <div className="alert-card">
+            <div className="alert-particles" aria-hidden="true">
+              {Array.from({ length: 12 }, (_, index) => <i key={index} />)}
+            </div>
+            <span className="alert-over">{liveAlert.over}</span>
+            <span className="alert-ball-icon" aria-hidden="true">
+              {liveAlert.kind === 'wicket' ? 'W' : liveAlert.headline.startsWith('SIX') ? '6' : '4'}
+            </span>
+            <p className="alert-kicker">{liveAlert.kind === 'wicket' ? 'TIMBER. DRAMA. WICKET.' : 'BOUNDARY ALERT'}</p>
+            <strong className="alert-headline">{liveAlert.headline}</strong>
+            <p className="alert-message">{liveAlert.message}</p>
+          </div>
         </div>
       )}
 
