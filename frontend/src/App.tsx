@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type K
 import {
   API_BASE,
   WS_BASE,
+  ApiRequestError,
   apiRequest,
   type AskResponse,
   type AskVoiceResponse,
@@ -1087,7 +1088,7 @@ function App() {
       active = false
       window.clearInterval(interval)
     }
-  }, [latestBall?.innings, latestBall?.over, matchId])
+  }, [latestBall?.seq, matchId])
 
   useEffect(() => {
     if (!matchId || !auth?.token || !isFan) return
@@ -1473,23 +1474,70 @@ function App() {
     setPredictionMessage('')
     setPredictionError('')
     try {
-      const response = await apiRequest<PredictionResponse>(
+      const submitForMarket = (market: PredictionMarket) => apiRequest<PredictionResponse>(
         `/api/matches/${encodeURIComponent(match.id)}/predictions`,
         {
           method: 'POST',
           body: JSON.stringify({
-            innings: activeMarket.inns,
-            over: activeMarket.lockAtOver,
-            bucket: activeMarket.id === 'next-over' ? selection : '',
-            market: activeMarket.id,
+            innings: market.inns,
+            over: market.lockAtOver,
+            bucket: market.id === 'next-over' ? selection : '',
+            market: market.id,
             selection,
           }),
         },
         auth.token,
       )
+      let market = activeMarket
+      let movedToNewTarget = false
+      const freshMarkets = await apiRequest<PredictionMarket[]>(
+        `/api/matches/${encodeURIComponent(match.id)}/predictions/markets`,
+      )
+      setPredictionMarkets(freshMarkets)
+      const freshMarket = freshMarkets.find((candidate) => candidate.id === activeMarket.id)
+      if (!freshMarket) {
+        throw new Error('This prediction market is no longer available.')
+      }
+      if (
+        freshMarket.inns !== market.inns
+        || freshMarket.lockAtOver !== market.lockAtOver
+      ) {
+        movedToNewTarget = true
+      }
+      market = freshMarket
+      if (market.locked || !market.options.some((option) => option.value === selection)) {
+        throw new Error('This prediction market locked or changed. Choose a fresh option.')
+      }
+
+      let response: PredictionResponse
+      try {
+        response = await submitForMarket(market)
+      } catch (error) {
+        if (!(error instanceof ApiRequestError) || error.status !== 409) throw error
+        const latestMarkets = await apiRequest<PredictionMarket[]>(
+          `/api/matches/${encodeURIComponent(match.id)}/predictions/markets`,
+        )
+        setPredictionMarkets(latestMarkets)
+        const latestMarket = latestMarkets.find((candidate) => candidate.id === activeMarket.id)
+        if (
+          !latestMarket
+          || latestMarket.locked
+          || !latestMarket.options.some((option) => option.value === selection)
+          || (latestMarket.inns === market.inns && latestMarket.lockAtOver === market.lockAtOver)
+        ) {
+          throw error
+        }
+        market = latestMarket
+        movedToNewTarget = true
+        response = await submitForMarket(market)
+      }
       setPrediction(response)
       setPredictionHistory((current) => [response, ...current])
-      setPredictionMessage(`Your ${selection} call is locked in for ${activeMarket.label}.`)
+      setPredictionMessage(
+        movedToNewTarget
+          ? `The over changed. Your ${selection} call is now locked for ${market.label}, over ${market.lockAtOver}.`
+          : `Your ${selection} call is locked in for ${market.label}.`,
+      )
     } catch (error) {
       setPredictionError(getErrorMessage(error, 'Could not submit your prediction.'))
     } finally {
@@ -2610,9 +2658,20 @@ function App() {
                         type="button"
                         key={option.value}
                         aria-pressed={(activeMarket?.id === 'next-over' ? bucket : marketSelection) === option.value}
-                        onClick={() => activeMarket?.id === 'next-over'
-                          ? setBucket(option.value as PredictionBucket)
-                          : setMarketSelection(option.value)}
+                        onClick={() => {
+                          if (activeMarket?.id === 'next-over') {
+                            setBucket(option.value as PredictionBucket)
+                          } else {
+                            setMarketSelection(option.value)
+                          }
+                          if (matchId) {
+                            void apiRequest<PredictionMarket[]>(
+                              `/api/matches/${encodeURIComponent(matchId)}/predictions/markets`,
+                            ).then(setPredictionMarkets).catch(() => {
+                              // Submission performs an immediate authoritative refresh.
+                            })
+                          }
+                        }}
                       >
                         <strong>{option.label}</strong>
                         <span>{activeMarket?.id === 'next-over' ? 'runs' : 'pick'}</span>

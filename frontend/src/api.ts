@@ -286,6 +286,16 @@ export interface AskVoiceResponse extends AskResponse {
   question: string
 }
 
+export class ApiRequestError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiRequestError'
+    this.status = status
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
@@ -312,7 +322,7 @@ export async function apiRequest<T>(
     } catch {
       message = `Request failed (${response.status})`
     }
-    throw new Error(message)
+    throw new ApiRequestError(message, response.status)
   }
 
   const content = await response.text()
