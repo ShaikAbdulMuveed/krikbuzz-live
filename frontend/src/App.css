@@ -2886,6 +2886,186 @@ a:focus-visible {
   font-size: 26px;
 }
 
+.fan-hub-tabs {
+  display: flex;
+  gap: 5px;
+  margin: 12px 0 18px;
+  padding: 4px;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: #f1f5ee;
+}
+
+.fan-hub-tab {
+  flex: 1 0 auto;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #78867c;
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.fan-hub-tab.active {
+  background: #fff;
+  box-shadow: 0 2px 7px rgb(38 70 42 / 8%);
+  color: #315d38;
+}
+
+.fan-overview .prediction-stats {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.fan-badges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fan-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #e0ead8;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #f8fbf3, #fff);
+}
+
+.fan-badge > span {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  background: #e5f3d5;
+  color: #5d8b43;
+  font-size: 17px;
+}
+
+.fan-badge div {
+  display: grid;
+  gap: 2px;
+}
+
+.fan-badge strong {
+  color: #35543b;
+  font-size: 10px;
+}
+
+.fan-badge small {
+  color: #829085;
+  font-size: 8px;
+  line-height: 1.35;
+}
+
+.fan-badge-empty,
+.pulse-history,
+.innings-highlights {
+  display: grid;
+  gap: 9px;
+}
+
+.fan-badge-empty {
+  grid-column: 1 / -1;
+  padding: 18px;
+  border: 1px dashed #dbe5d5;
+  border-radius: 13px;
+  color: #7d8b80;
+  font-size: 10px;
+  text-align: center;
+}
+
+.pulse-history article,
+.innings-highlights > article {
+  padding: 14px;
+  border: 1px solid #e2eae0;
+  border-radius: 14px;
+  background: #fbfcfa;
+}
+
+.pulse-history article > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #849087;
+  font-size: 8px;
+  text-transform: uppercase;
+}
+
+.pulse-history article > div strong {
+  color: #34543b;
+  font-size: 12px;
+}
+
+.pulse-history p {
+  margin: 7px 0 0;
+  color: #59685e;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.innings-highlight-score {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 11px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e9eee7;
+}
+
+.innings-highlight-score > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.innings-highlight-score span {
+  color: #7b897f;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.innings-highlight-score strong {
+  color: #244c31;
+  font-size: 19px;
+}
+
+.innings-highlight {
+  display: flex;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.innings-highlight > span {
+  color: #9ab18f;
+  font-size: 9px;
+  font-weight: 850;
+}
+
+.innings-highlight strong {
+  color: #3c573f;
+  font-size: 10px;
+}
+
+.innings-highlight p {
+  margin: 2px 0 0;
+  color: #758178;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.innings-highlights .button {
+  min-height: 32px;
+  margin-top: 8px;
+  font-size: 9px;
+}
+
 .prediction-stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2930,6 +3110,34 @@ a:focus-visible {
   padding: 13px 14px;
   border: 1px solid #e5ebe2;
   border-radius: 13px;
+}
+
+.prediction-share {
+  grid-column: 2 / -1;
+  justify-self: end;
+  padding: 5px 8px;
+  border: 1px solid #dbe7d5;
+  border-radius: 8px;
+  background: #f8fbf5;
+  color: #5a765c;
+  cursor: pointer;
+  font: inherit;
+  font-size: 8px;
+  font-weight: 750;
+}
+
+.moment-share {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 6px 9px;
+  border: 1px solid #dce9d4;
+  border-radius: 8px;
+  background: #f7fbf2;
+  color: #4c714d;
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 750;
 }
 
 .prediction-history-over,
@@ -3522,6 +3730,14 @@ a:focus-visible {
   .prediction-history-list li {
     grid-template-columns: 72px 1fr auto;
     gap: 9px;
+  }
+
+  .fan-overview .prediction-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .fan-badges {
+    grid-template-columns: 1fr;
   }
 
   .prediction-history-result {

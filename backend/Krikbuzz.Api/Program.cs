@@ -68,6 +68,8 @@ builder.Services.AddScoped<EmailOtpService>();
 builder.Services.AddScoped<ChatModerator>();
 builder.Services.AddScoped<AskMatchService>();
 builder.Services.AddScoped<AiCommentaryGenerator>();
+builder.Services.AddScoped<FanEngagementService>();
+builder.Services.AddScoped<InningsSummaryService>();
 builder.Services.AddHostedService<BallCommentaryWorker>();
 builder.Services.AddRateLimiter(options =>
 {

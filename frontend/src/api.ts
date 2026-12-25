@@ -220,6 +220,48 @@ export interface PredictionResponse {
   teamName: string
 }
 
+export interface FanBadge {
+  id: string
+  label: string
+  description: string
+}
+
+export interface FanStats {
+  totalPoints: number
+  predictions: number
+  scoredPredictions: number
+  exactCalls: number
+  accuracyPercent: number
+  currentStreak: number
+  bestStreak: number
+  badges: FanBadge[]
+}
+
+export interface FanPulseHistory {
+  pollId: string
+  question: string
+  innings: number
+  over: number
+  totalVotes: number
+  crowdPick: string
+  crowdPercentage: number
+  actualRuns: number
+}
+
+export interface InningsHighlight {
+  title: string
+  text: string
+}
+
+export interface InningsSummary {
+  innings: number
+  team: string
+  runs: number
+  wickets: number
+  overs: string
+  highlights: InningsHighlight[]
+}
+
 export interface PredictionMarketOption {
   value: string
   label: string

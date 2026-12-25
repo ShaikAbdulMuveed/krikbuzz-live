@@ -10,6 +10,9 @@ import {
   type BowlerFigures,
   type ChatMessage,
   type FanPulseResponse,
+  type FanStats,
+  type FanPulseHistory,
+  type InningsSummary,
   type LeaderboardEntry,
   type LiveScorecardDetails,
   type Match,
@@ -633,7 +636,12 @@ function App() {
   const [predictionMessage, setPredictionMessage] = useState('')
   const [predictionError, setPredictionError] = useState('')
   const [predictionsOpen, setPredictionsOpen] = useState(false)
+  const [fanHubTab, setFanHubTab] = useState<'overview' | 'calls' | 'pulse' | 'innings'>('overview')
   const [predictionHistory, setPredictionHistory] = useState<PredictionResponse[]>([])
+  const [fanStats, setFanStats] = useState<FanStats | null>(null)
+  const [pulseHistory, setPulseHistory] = useState<FanPulseHistory[]>([])
+  const [inningsSummaries, setInningsSummaries] = useState<InningsSummary[]>([])
+  const [fanHubMessage, setFanHubMessage] = useState('')
   const [predictionHistoryLoading, setPredictionHistoryLoading] = useState(false)
   const [predictionHistoryError, setPredictionHistoryError] = useState('')
   const [fanPulse, setFanPulse] = useState<FanPulseResponse | null>(null)
@@ -1393,19 +1401,40 @@ function App() {
     }
   }
 
-  async function loadPredictionHistory() {
-    if (!match || !auth) return
+  async function loadFanHub() {
+    if (!matchId) return
     setPredictionHistoryLoading(true)
     setPredictionHistoryError('')
     try {
-      const response = await apiRequest<PredictionResponse[]>(
-        `/api/matches/${encodeURIComponent(match.id)}/predictions`,
-        {},
-        auth.token,
-      )
-      setPredictionHistory(response)
+      const publicRequests = Promise.all([
+        apiRequest<FanPulseHistory[]>(`/api/matches/${encodeURIComponent(matchId)}/fan/pulse-history`),
+        apiRequest<InningsSummary[]>(`/api/matches/${encodeURIComponent(matchId)}/fan/innings-summaries`),
+      ])
+      if (auth) {
+        const [history, stats, publicData] = await Promise.all([
+          apiRequest<PredictionResponse[]>(
+            `/api/matches/${encodeURIComponent(matchId)}/predictions`,
+            {},
+            auth.token,
+          ),
+          apiRequest<FanStats>(
+            `/api/matches/${encodeURIComponent(matchId)}/fan/stats`,
+            {},
+            auth.token,
+          ),
+          publicRequests,
+        ])
+        setPredictionHistory(history)
+        setFanStats(stats)
+        setPulseHistory(publicData[0])
+        setInningsSummaries(publicData[1])
+      } else {
+        const publicData = await publicRequests
+        setPulseHistory(publicData[0])
+        setInningsSummaries(publicData[1])
+      }
     } catch (error) {
-      setPredictionHistoryError(getErrorMessage(error, 'Could not load your predictions.'))
+      setPredictionHistoryError(getErrorMessage(error, 'Could not load fan activity.'))
     } finally {
       setPredictionHistoryLoading(false)
     }
@@ -1414,7 +1443,24 @@ function App() {
   function openPredictions() {
     setProfileOpen(false)
     setPredictionsOpen(true)
-    void loadPredictionHistory()
+    setFanHubTab('overview')
+    void loadFanHub()
+  }
+
+  async function shareText(title: string, text: string) {
+    setFanHubMessage('')
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, text, url: window.location.href })
+        setFanHubMessage('Shared successfully.')
+      } else {
+        await navigator.clipboard.writeText(`${text}\n${window.location.href}`)
+        setFanHubMessage('Copied to clipboard.')
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      setFanHubMessage('Sharing is unavailable. Copy the score text manually.')
+    }
   }
 
   useEffect(() => {
@@ -1968,7 +2014,7 @@ function App() {
                 Account settings
               </button>
               <button type="button" role="menuitem" onClick={openPredictions}>
-                My predictions
+                My fan hub
               </button>
               <button type="button" role="menuitem" onClick={() => document.getElementById('fan-zone')?.scrollIntoView({ behavior: 'smooth' })}>
                 Fan chat
@@ -2487,6 +2533,16 @@ function App() {
                           {latestBall.commentarySource === 'template' ? 'BALL-DATA TEMPLATE' : 'AI COMMENTARY'}
                         </span>
                       )}
+                      <button
+                        className="moment-share"
+                        type="button"
+                        onClick={() => void shareText(
+                          `${formatBallOutcome(latestBall)} · Krikbuzz Live`,
+                          `${battingTeam}: ${match.scorecard.runs}/${match.scorecard.wickets} after ${match.scorecard.overs}. ${latestBall.batterName} — ${formatBallOutcome(latestBall)} from ${latestBall.bowlerName}.`,
+                        )}
+                      >
+                        Share moment
+                      </button>
                     </div>
                   )}
                   <ol className="ball-list" aria-live="polite" aria-relevant="additions text">
@@ -2684,9 +2740,89 @@ function App() {
         }}>
           <section className="predictions-modal" role="dialog" aria-modal="true" aria-labelledby="prediction-history-heading">
             <button className="modal-close" type="button" aria-label="Close my predictions" onClick={() => setPredictionsOpen(false)}>×</button>
-            <p className="eyebrow">YOUR CALLS, BALL BY BALL</p>
-            <h2 id="prediction-history-heading">My predictions</h2>
-            <p className="auth-modal-copy">Track what you called, the actual over, and points earned.</p>
+            <p className="eyebrow">YOUR MATCH, YOUR CROWD, YOUR CALLS</p>
+            <h2 id="prediction-history-heading">My fan hub</h2>
+            <p className="auth-modal-copy">Your form, match memories, crowd pulse, and settled prediction cards.</p>
+            <div className="fan-hub-tabs" role="tablist" aria-label="Fan hub sections">
+              {([
+                ['overview', 'Overview'],
+                ['calls', 'My calls'],
+                ['pulse', 'Crowd pulse'],
+                ['innings', 'Highlights'],
+              ] as const).map(([id, label]) => (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={fanHubTab === id}
+                  className={fanHubTab === id ? 'fan-hub-tab active' : 'fan-hub-tab'}
+                  onClick={() => setFanHubTab(id)}
+                  key={id}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {fanHubMessage && <p className="success-copy" role="status">{fanHubMessage}</p>}
+            {fanHubTab === 'overview' && fanStats && (
+              <div className="fan-overview">
+                <div className="prediction-stats">
+                  <div><strong>{fanStats.totalPoints}</strong><span>Total points</span></div>
+                  <div><strong>{fanStats.accuracyPercent}%</strong><span>Accuracy</span></div>
+                  <div><strong>{fanStats.currentStreak}</strong><span>Current streak</span></div>
+                  <div><strong>{fanStats.bestStreak}</strong><span>Best streak</span></div>
+                </div>
+                <div className="fan-badges">
+                  {fanStats.badges.length > 0 ? fanStats.badges.map((badge) => (
+                    <article className="fan-badge" key={badge.id}>
+                      <span aria-hidden="true">✦</span>
+                      <div><strong>{badge.label}</strong><small>{badge.description}</small></div>
+                    </article>
+                  )) : (
+                    <div className="fan-badge-empty">Make your first prediction to start earning badges.</div>
+                  )}
+                </div>
+              </div>
+            )}
+            {fanHubTab === 'pulse' && (
+              <div className="pulse-history">
+                {pulseHistory.length > 0 ? pulseHistory.map((pulse) => (
+                  <article key={pulse.pollId}>
+                    <div><span>{formatInningsLabel(pulse.innings)} · Over {pulse.over}</span><strong>{pulse.actualRuns} runs</strong></div>
+                    <p>Crowd picked <b>{pulse.crowdPick}</b> with {pulse.crowdPercentage}% of {pulse.totalVotes} votes.</p>
+                  </article>
+                )) : <div className="prediction-history-empty"><strong>No completed crowd polls yet</strong><p>Vote in the live Fan Pulse panel.</p></div>}
+              </div>
+            )}
+            {fanHubTab === 'innings' && (
+              <div className="innings-highlights">
+                {inningsSummaries.length > 0 ? inningsSummaries.map((summary) => (
+                  <article key={`${summary.innings}-${summary.runs}`}>
+                    <div className="innings-highlight-score">
+                      <div><span>{summary.team}</span><strong>{summary.runs}/{summary.wickets}</strong></div>
+                      <span>{summary.overs} overs</span>
+                    </div>
+                    {summary.highlights.map((highlight, index) => (
+                      <div className="innings-highlight" key={`${summary.innings}-${index}`}>
+                        <span>{String(index + 1).padStart(2, '0')}</span>
+                        <div><strong>{highlight.title}</strong><p>{highlight.text}</p></div>
+                      </div>
+                    ))}
+                    <button
+                      className="button button-quiet"
+                      type="button"
+                      onClick={() => void shareText(
+                        `${summary.team} innings highlights`,
+                        `${summary.team} ${summary.runs}/${summary.wickets} in ${summary.overs} overs. ${summary.highlights.map((highlight) => highlight.text).join(' ')}`,
+                      )}
+                    >
+                      Share highlights
+                    </button>
+                  </article>
+                )) : <div className="prediction-history-empty"><strong>No completed innings yet</strong><p>Three grounded highlights will appear here at innings end.</p></div>}
+              </div>
+            )}
+            {fanHubTab === 'calls' && (
+              <>
             <div className="prediction-stats">
               <div><strong>{predictionHistory.reduce((sum, item) => sum + (item.pointsScored ?? 0), 0)}</strong><span>Total points</span></div>
               <div><strong>{predictionHistory.length}</strong><span>Predictions</span></div>
@@ -2728,10 +2864,24 @@ function App() {
                       <span className={`prediction-outcome ${pending ? 'outcome-pending' : exact ? 'outcome-exact' : item.pointsScored === 3 ? 'outcome-near' : 'outcome-missed'}`}>
                         {pending ? 'Pending' : exact ? 'Exact +10' : item.pointsScored === 3 ? 'Near +3' : 'No points'}
                       </span>
+                      {item.pointsScored !== null && (
+                        <button
+                          className="prediction-share"
+                          type="button"
+                          onClick={() => void shareText(
+                            'I called it on Krikbuzz Live',
+                            `${item.teamName || 'My team'} · ${formatInningsLabel(item.innings)}, over ${item.over}: I called ${item.selection || item.bucket}. ${(item.pointsScored ?? 0) > 0 ? `${item.pointsScored} points earned!` : 'The next call is coming.'}`,
+                          )}
+                        >
+                          Share
+                        </button>
+                      )}
                     </li>
                   )
                 })}
               </ol>
+            )}
+              </>
             )}
           </section>
         </div>
