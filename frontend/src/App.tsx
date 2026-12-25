@@ -450,6 +450,13 @@ function App() {
   const [askBusy, setAskBusy] = useState(false)
   const [askError, setAskError] = useState('')
   const [voiceListening, setVoiceListening] = useState(false)
+  const [voiceSupported] = useState(() => {
+    const voiceWindow = window as typeof window & {
+      SpeechRecognition?: unknown
+      webkitSpeechRecognition?: unknown
+    }
+    return Boolean(voiceWindow.SpeechRecognition ?? voiceWindow.webkitSpeechRecognition)
+  })
   const [chatText, setChatText] = useState('')
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const [chatBusy, setChatBusy] = useState(false)
@@ -917,7 +924,11 @@ function App() {
 
   async function submitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!match || question.trim().length === 0) return
+    await askQuestionText(question)
+  }
+
+  async function askQuestionText(questionText: string) {
+    if (!match || questionText.trim().length === 0) return
 
     setAskBusy(true)
     setAskError('')
@@ -925,7 +936,7 @@ function App() {
     try {
       const response = await apiRequest<AskResponse>(
         `/api/matches/${encodeURIComponent(match.id)}/ask`,
-        { method: 'POST', body: JSON.stringify({ question: question.trim() }) },
+        { method: 'POST', body: JSON.stringify({ question: questionText.trim() }) },
       )
       setAnswer(response.answer)
     } catch (error) {
@@ -941,13 +952,14 @@ function App() {
       isFinal: boolean
     }
     type VoiceRecognitionEvent = { results: ArrayLike<VoiceRecognitionResult> }
+    type VoiceRecognitionErrorEvent = { error: string }
     type VoiceRecognition = {
       lang: string
       interimResults: boolean
       continuous: boolean
       onstart: () => void
       onend: () => void
-      onerror: () => void
+      onerror: (event: VoiceRecognitionErrorEvent) => void
       onresult: (event: VoiceRecognitionEvent) => void
       start: () => void
       stop: () => void
@@ -957,8 +969,8 @@ function App() {
       webkitSpeechRecognition?: new () => VoiceRecognition
     }
     const Recognition = voiceWindow.SpeechRecognition ?? voiceWindow.webkitSpeechRecognition
-    if (!Recognition) {
-      setAskError('Voice input is not supported by this browser.')
+    if (!Recognition || !window.isSecureContext) {
+      setAskError('Voice input is unavailable here. Use Chrome or Edge on HTTPS, or type your question.')
       return
     }
 
@@ -971,13 +983,24 @@ function App() {
       setAskError('')
     }
     recognition.onend = () => setVoiceListening(false)
-    recognition.onerror = () => {
+    recognition.onerror = (event) => {
       setVoiceListening(false)
-      setAskError('Voice input could not be started. Check microphone permission.')
+      const message = event.error === 'not-allowed'
+        ? 'Microphone access was denied. Allow microphone access in browser settings.'
+        : event.error === 'no-speech'
+          ? 'No speech was detected. Try again in a quieter place.'
+          : event.error === 'network'
+            ? 'Speech recognition could not reach the browser voice service. Try again or type the question.'
+            : 'Voice input is unavailable right now. Try again or type your question.'
+      setAskError(message)
     }
     recognition.onresult = (event) => {
       const result = event.results[event.results.length - 1]
-      if (result?.[0]?.transcript) setQuestion(result[0].transcript.trim())
+      const transcript = result?.[0]?.transcript?.trim()
+      if (transcript) {
+        setQuestion(transcript)
+        void askQuestionText(transcript)
+      }
     }
     recognition.start()
   }
@@ -2195,11 +2218,11 @@ function App() {
                   className={`voice-button ${voiceListening ? 'voice-listening' : ''}`}
                   type="button"
                   aria-label={voiceListening ? 'Listening for your question' : 'Ask using your voice'}
-                  title="Ask using your voice"
                   onClick={startVoiceQuestion}
-                  disabled={voiceListening}
+                  disabled={voiceListening || !voiceSupported}
+                  title={voiceSupported ? 'Ask using your voice' : 'Voice input is not supported by this browser'}
                 >
-                  {voiceListening ? 'Listening…' : 'Voice'}
+                  {voiceListening ? 'Listening…' : voiceSupported ? 'Voice' : 'Type only'}
                 </button>
                 <button className="button button-primary" type="submit" disabled={askBusy || question.trim().length === 0}>
                   {askBusy ? 'Thinking…' : 'Ask'}

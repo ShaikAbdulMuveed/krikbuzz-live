@@ -45,16 +45,16 @@ public static class PredictionMarketScorer
             {
                 PredictionMarkets.Powerplay => MilestoneBucket(
                     balls.Where(ball => ball.Over <= 6).Sum(ball => ball.TotalRuns),
-                    ["0-45", "46-55", "56-65", "66+"]),
+                    prediction.Selection),
                 PredictionMarkets.TenOvers => MilestoneBucket(
                     balls.Where(ball => ball.Over <= 10).Sum(ball => ball.TotalRuns),
-                    ["0-65", "66-80", "81-95", "96+"]),
+                    prediction.Selection),
                 PredictionMarkets.FifteenOvers => MilestoneBucket(
                     balls.Where(ball => ball.Over <= 15).Sum(ball => ball.TotalRuns),
-                    ["0-105", "106-125", "126-145", "146+"]),
+                    prediction.Selection),
                 PredictionMarkets.InningsTotal => MilestoneBucket(
                     balls.Sum(ball => ball.TotalRuns),
-                    ["0-140", "141-165", "166-190", "191+"]),
+                    prediction.Selection),
                 PredictionMarkets.TopBatter => TopBatter(balls),
                 PredictionMarkets.TopBowler => TopBowler(balls),
                 _ => null
@@ -158,16 +158,37 @@ public static class PredictionMarketScorer
             _ => 0
         };
 
-    private static string MilestoneBucket(int runs, IReadOnlyList<string> labels)
+    private static string MilestoneBucket(int runs, string selection)
     {
-        var thresholds = labels switch
+        if (TryParseRange(selection, out var minimum, out var maximum)
+            && runs >= minimum
+            && (maximum is null || runs <= maximum))
         {
-            ["0-45", ..] => new[] { 45, 55, 65 },
-            ["0-65", ..] => new[] { 65, 80, 95 },
-            ["0-105", ..] => new[] { 105, 125, 145 },
-            _ => new[] { 140, 165, 190 }
-        };
-        var index = thresholds.Count(threshold => runs > threshold);
-        return labels[Math.Min(index, labels.Count - 1)];
+            return selection;
+        }
+
+        return $"Actual: {runs}";
+    }
+
+    private static bool TryParseRange(string value, out int minimum, out int? maximum)
+    {
+        minimum = 0;
+        maximum = null;
+        if (value.EndsWith("+", StringComparison.Ordinal)
+            && int.TryParse(value[..^1], out minimum))
+        {
+            return true;
+        }
+
+        var parts = value.Split('-', StringSplitOptions.TrimEntries);
+        if (parts.Length == 2
+            && int.TryParse(parts[0], out minimum)
+            && int.TryParse(parts[1], out var upper))
+        {
+            maximum = upper;
+            return true;
+        }
+
+        return false;
     }
 }

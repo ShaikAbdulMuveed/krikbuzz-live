@@ -28,6 +28,12 @@ public static class PredictionMarketService
         var bowling = innings % 2 == 1 ? fixture.Away.Players : fixture.Home.Players;
         var teams = new[] { match.HomeTeam, match.AwayTeam, "Tie" }.Distinct(StringComparer.Ordinal);
         var next = await GetNextOverAsync(db, matchId, last, cancellationToken);
+        var currentRuns = last is null
+            ? 0
+            : await db.Balls.AsNoTracking()
+                .Where(ball => ball.MatchId == matchId && ball.Innings == innings)
+                .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken);
+        var inningsStart = innings % 2 == 1 ? innings : innings - 1;
 
         return
         [
@@ -41,11 +47,11 @@ public static class PredictionMarketService
                 next?.Over ?? 20,
                 next is null,
                 ["0-5", "6-10", "11+"]),
-            ScoreMarket(PredictionMarkets.Powerplay, "Powerplay", "What will the score be after 6 overs?", innings, 6, legalBalls >= 36, ["0-45", "46-55", "56-65", "66+"]),
-            ScoreMarket(PredictionMarkets.TenOvers, "At 10 overs", "Where will the innings score stand at 10 overs?", innings, 10, legalBalls >= 60, ["0-65", "66-80", "81-95", "96+"]),
-            ScoreMarket(PredictionMarkets.FifteenOvers, "At 15 overs", "Where will the innings score stand at 15 overs?", innings, 15, legalBalls >= 90, ["0-105", "106-125", "126-145", "146+"]),
-            ScoreMarket(PredictionMarkets.InningsTotal, "Innings total", "Which bucket will the final innings total land in?", innings, 20, legalBalls >= 120, ["0-140", "141-165", "166-190", "191+"]),
-            new(PredictionMarkets.Winner, "Match winner", "Who wins this match? Locks after the powerplay.", innings, 1, innings % 2 == 0 || legalBalls >= 36, teams.Select(Option).ToList()),
+            ScoreMarket(PredictionMarkets.Powerplay, "Powerplay", $"Predict the score after 6 overs from the current {currentRuns}.", innings, 6, legalBalls >= 36, DynamicRanges(currentRuns, legalBalls, 36, 55)),
+            ScoreMarket(PredictionMarkets.TenOvers, "At 10 overs", $"Predict the score at 10 overs from the current {currentRuns}.", innings, 10, legalBalls >= 60, DynamicRanges(currentRuns, legalBalls, 60, 85)),
+            ScoreMarket(PredictionMarkets.FifteenOvers, "At 15 overs", $"Predict the score at 15 overs from the current {currentRuns}.", innings, 15, legalBalls >= 90, DynamicRanges(currentRuns, legalBalls, 90, 130)),
+            ScoreMarket(PredictionMarkets.InningsTotal, "Innings total", $"Predict the final total from the current {currentRuns}.", innings, 20, legalBalls >= 120, DynamicRanges(currentRuns, legalBalls, 120, 175)),
+            new(PredictionMarkets.Winner, "Match winner", "Who wins this match? Locks after the powerplay.", inningsStart, 1, legalBalls >= 36, teams.Select(Option).ToList()),
             new(PredictionMarkets.TopBatter, "Top batter", "Who finishes as this innings' top batter? Locks after the powerplay.", innings, 1, legalBalls >= 36, batting.Select(Option).ToList()),
             new(PredictionMarkets.TopBowler, "Top bowler", "Who takes the most wickets this innings? Locks after the powerplay.", innings, 1, legalBalls >= 36, bowling.Select(Option).Take(5).ToList())
         ];
@@ -75,6 +81,33 @@ public static class PredictionMarketService
 
     private static string InningsLabel(int innings) =>
         innings % 2 == 1 ? "first innings" : "second innings";
+
+    public static IReadOnlyList<string> DynamicRanges(
+        int currentRuns,
+        int legalBalls,
+        int targetBalls,
+        int fallbackProjection)
+    {
+        var projected = legalBalls > 0
+            ? Math.Max(currentRuns, (int)Math.Round(currentRuns * (double)targetBalls / legalBalls))
+            : fallbackProjection;
+        var width = Math.Max(5, (int)Math.Ceiling((projected - currentRuns + 20) / 5d));
+        var center = Math.Max(currentRuns + width * 2, projected);
+        var firstEnd = center - width * 2 - 1;
+        var secondEnd = center - width - 1;
+        var thirdEnd = center - 1;
+        firstEnd = Math.Max(currentRuns, firstEnd);
+        secondEnd = Math.Max(firstEnd + width, secondEnd);
+        thirdEnd = Math.Max(secondEnd + width, thirdEnd);
+
+        return
+        [
+            $"{currentRuns}-{firstEnd}",
+            $"{firstEnd + 1}-{secondEnd}",
+            $"{secondEnd + 1}-{thirdEnd}",
+            $"{thirdEnd + 1}+"
+        ];
+    }
 
     private static async Task<(int Innings, int Over)?> GetNextOverAsync(
         MatchDbContext db,
