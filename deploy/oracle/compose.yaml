@@ -62,6 +62,7 @@ services:
       Push__VapidPublicKey: ${PUSH_VAPID_PUBLIC_KEY:-}
       Push__VapidPrivateKey: ${PUSH_VAPID_PRIVATE_KEY:-}
       Push__Subject: ${PUSH_SUBJECT:-mailto:admin@krikbuzz.live}
+      Runtime__BackgroundProducersEnabled: ${RUNTIME_BACKGROUND_PRODUCERS_ENABLED:-true}
     ports:
       - "127.0.0.1:8080:8080"
 

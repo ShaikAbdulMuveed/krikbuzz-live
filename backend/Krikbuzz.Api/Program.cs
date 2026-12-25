@@ -36,11 +36,20 @@ builder.Services.AddSingleton<BallFanout>();
 builder.Services.AddSingleton<RedisRealtimeBus>();
 builder.Services.AddHostedService<RedisRealtimeRelay>();
 builder.Services.AddSingleton<PushNotificationQueue>();
-builder.Services.AddHostedService<PushNotificationWorker>();
+var backgroundProducersEnabled = builder.Configuration.GetValue(
+    "Runtime:BackgroundProducersEnabled",
+    true);
+if (backgroundProducersEnabled)
+{
+    builder.Services.AddHostedService<PushNotificationWorker>();
+}
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 builder.Services.AddSingleton<DemoMatchSimulator>();
-builder.Services.AddHostedService(provider => provider.GetRequiredService<DemoMatchSimulator>());
+if (backgroundProducersEnabled)
+{
+    builder.Services.AddHostedService(provider => provider.GetRequiredService<DemoMatchSimulator>());
+}
 builder.Services.AddHttpClient<IAiChatCompletionClient, OpenAiCompatibleChatCompletionClient>(
     client => client.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient<IEmailSender, BrevoEmailSender>(
@@ -73,7 +82,10 @@ builder.Services.AddScoped<AskMatchService>();
 builder.Services.AddScoped<AiCommentaryGenerator>();
 builder.Services.AddScoped<FanEngagementService>();
 builder.Services.AddScoped<InningsSummaryService>();
-builder.Services.AddHostedService<BallCommentaryWorker>();
+if (backgroundProducersEnabled)
+{
+    builder.Services.AddHostedService<BallCommentaryWorker>();
+}
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;

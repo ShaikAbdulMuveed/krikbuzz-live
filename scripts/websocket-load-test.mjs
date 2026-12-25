@@ -12,6 +12,10 @@ const options = Object.fromEntries(
 )
 
 const apiBase = (options.url ?? 'http://localhost:5120').replace(/\/+$/, '')
+const apiBases = (options.urls ?? apiBase)
+  .split(',')
+  .map((url) => url.trim().replace(/\/+$/, ''))
+  .filter(Boolean)
 const clientCount = Number(options.clients ?? 50)
 const ballCount = Number(options.balls ?? 5)
 const maxLatencyMs = Number(options['max-latency-ms'] ?? 1000)
@@ -27,11 +31,11 @@ if (!Number.isFinite(maxLatencyMs) || maxLatencyMs < 1) {
   throw new Error('--max-latency-ms must be a positive number.')
 }
 
-async function getServerClockOffset() {
+async function getServerClockOffset(baseUrl) {
   let bestSample
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const requestStartedAt = Date.now()
-    const response = await fetch(`${apiBase}/api/health`, { cache: 'no-store' })
+    const response = await fetch(`${baseUrl}/api/health`, { cache: 'no-store' })
     const responseReceivedAt = Date.now()
     if (!response.ok) {
       throw new Error(`Health check failed with HTTP ${response.status}.`)
@@ -57,7 +61,9 @@ async function getServerClockOffset() {
   return bestSample
 }
 
-const clockSync = await getServerClockOffset()
+const clockSyncs = await Promise.all(apiBases.map(getServerClockOffset))
+const clockSync = clockSyncs.reduce((best, current) =>
+  current.roundTripMs < best.roundTripMs ? current : best)
 
 async function getMatch() {
   const response = await fetch(`${apiBase}/api/matches`)
@@ -72,9 +78,9 @@ async function getMatch() {
   return match
 }
 
-function openClient(since, sockets) {
+function openClient(baseUrl, since, sockets) {
   return new Promise((resolve, reject) => {
-    const socketUrl = `${apiBase.replace(/^http/, 'ws')}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`
+    const socketUrl = `${baseUrl.replace(/^http/, 'ws')}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`
     const socket = new WebSocket(socketUrl)
     sockets.push(socket)
     const received = new Map()
@@ -164,7 +170,10 @@ try {
   const beforeConnect = await getMatch()
   const requestedSince = beforeConnect.lastSeq
   const connections = await Promise.all(
-    Array.from({ length: clientCount }, () => openClient(requestedSince, sockets)),
+    Array.from(
+      { length: clientCount },
+      (_, index) => openClient(apiBases[index % apiBases.length], requestedSince, sockets),
+    ),
   )
   clients.push(...connections)
 
@@ -208,6 +217,7 @@ try {
     result: 'passed',
     matchId,
     clients: clientCount,
+    instances: apiBases,
     ballsObserved: measurements.length,
     maxLatencyMs,
     clockSync,
