@@ -14,6 +14,14 @@ services:
         fromDatabase:
           name: krikbuzz-db
           property: connectionString
+      - key: Redis__ConnectionString
+        sync: false
+      - key: Push__VapidPublicKey
+        sync: false
+      - key: Push__VapidPrivateKey
+        sync: false
+      - key: Push__Subject
+        value: mailto:admin@krikbuzz.live
       - key: Jwt__Secret
         generateValue: true
       - key: BootstrapAdmin__Email

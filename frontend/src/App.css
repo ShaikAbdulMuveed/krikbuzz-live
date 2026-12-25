@@ -426,6 +426,13 @@
   transform: translateX(14px);
 }
 
+.profile-push-error {
+  margin: 2px 7px 6px;
+  color: #a4554b;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
 .prediction-team {
   display: flex;
   align-items: center;

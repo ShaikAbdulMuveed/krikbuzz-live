@@ -18,6 +18,7 @@ public sealed class MatchDbContext(DbContextOptions<MatchDbContext> options) : D
     public DbSet<EmailOtp> EmailOtps => Set<EmailOtp>();
 
     public DbSet<FanPulseVote> FanPulseVotes => Set<FanPulseVote>();
+    public DbSet<WebPushSubscription> WebPushSubscriptions => Set<WebPushSubscription>();
 
     public Task<Match?> LockMatchAsync(string matchId, CancellationToken cancellationToken) =>
         Matches.FromSqlInterpolated(
@@ -140,6 +141,29 @@ public sealed class MatchDbContext(DbContextOptions<MatchDbContext> options) : D
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(vote => new { vote.PollId, vote.UserId }).IsUnique();
             entity.HasIndex(vote => new { vote.MatchId, vote.PollId });
+        });
+
+        modelBuilder.Entity<WebPushSubscription>(entity =>
+        {
+            entity.HasKey(subscription => subscription.Id);
+            entity.Property(subscription => subscription.MatchId).HasMaxLength(64).IsRequired();
+            entity.Property(subscription => subscription.Endpoint).HasMaxLength(2048).IsRequired();
+            entity.Property(subscription => subscription.P256dh).HasMaxLength(512).IsRequired();
+            entity.Property(subscription => subscription.Auth).HasMaxLength(512).IsRequired();
+            entity.HasOne<Match>()
+                .WithMany()
+                .HasForeignKey(subscription => subscription.MatchId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(subscription => subscription.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(subscription => new
+            {
+                subscription.MatchId,
+                subscription.UserId,
+                subscription.Endpoint
+            }).IsUnique();
         });
 
         modelBuilder.Entity<EmailOtp>(entity =>

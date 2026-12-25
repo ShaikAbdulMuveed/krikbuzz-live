@@ -14,6 +14,18 @@ services:
       timeout: 5s
       retries: 20
 
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   app:
     build:
       context: ../..
@@ -22,9 +34,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__Krikbuzz: "Host=db;Port=5432;Database=krikbuzz_live;Username=krikbuzz;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/oracle/.env}"
+      Redis__ConnectionString: "redis:6379,abortConnect=false"
       Jwt__Secret: ${JWT_SECRET:?Set JWT_SECRET in deploy/oracle/.env}
       BootstrapAdmin__Email: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in deploy/oracle/.env}
       BootstrapAdmin__Password: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in deploy/oracle/.env}
@@ -44,8 +59,12 @@ services:
       Voice__ApiKey: ${VOICE_API_KEY:-}
       Voice__Model: ${VOICE_MODEL:-whisper-large-v3-turbo}
       Voice__CloudflareAccountId: ${VOICE_CLOUDFLARE_ACCOUNT_ID:-}
+      Push__VapidPublicKey: ${PUSH_VAPID_PUBLIC_KEY:-}
+      Push__VapidPrivateKey: ${PUSH_VAPID_PRIVATE_KEY:-}
+      Push__Subject: ${PUSH_SUBJECT:-mailto:admin@krikbuzz.live}
     ports:
       - "127.0.0.1:8080:8080"
 
 volumes:
   postgres_data:
+  redis_data:

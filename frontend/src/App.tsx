@@ -673,6 +673,14 @@ function App() {
   const [chatError, setChatError] = useState('')
   const [askOpen, setAskOpen] = useState(false)
   const [matchAlertsEnabled, setMatchAlertsEnabled] = useState(false)
+  const [pushSubscribed, setPushSubscribed] = useState(false)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushError, setPushError] = useState('')
+  const [pushSupported] = useState(() => (
+    'serviceWorker' in navigator
+    && 'PushManager' in window
+    && 'Notification' in window
+  ))
   const [liveAlert, setLiveAlert] = useState<MatchAlert | null>(null)
   const [readAnswersAloud, setReadAnswersAloud] = useState(() => (
     localStorage.getItem('krikbuzz.readAnswersAloud') !== 'false'
@@ -733,6 +741,22 @@ function App() {
   useEffect(() => {
     matchAlertsEnabledRef.current = matchAlertsEnabled
   }, [matchAlertsEnabled])
+
+  useEffect(() => {
+    if (!auth || !pushSupported) return
+    let active = true
+    void navigator.serviceWorker.ready
+      .then((registration) => registration.pushManager.getSubscription())
+      .then((subscription) => {
+        if (active) setPushSubscribed(Boolean(subscription))
+      })
+      .catch(() => {
+        if (active) setPushSubscribed(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [auth, pushSupported])
 
   useEffect(() => () => {
     if (alertTimerRef.current !== null) window.clearTimeout(alertTimerRef.current)
@@ -1152,6 +1176,63 @@ function App() {
     announcementTimerRef.current = null
     setLiveAlert(null)
     window.speechSynthesis?.cancel()
+  }
+
+  function urlBase64ToUint8Array(value: string) {
+    const padded = `${value}${'='.repeat((4 - value.length % 4) % 4)}`
+    const base64 = padded.replace(/-/g, '+').replace(/_/g, '/')
+    const binary = atob(base64)
+    return Uint8Array.from(binary, (character) => character.charCodeAt(0))
+  }
+
+  async function toggleWicketPush() {
+    if (!auth || !matchId || !isFan || !pushSupported) return
+    setPushBusy(true)
+    setPushError('')
+    try {
+      const registration = await navigator.serviceWorker.ready
+      const existing = await registration.pushManager.getSubscription()
+      if (existing) {
+        const endpoint = existing.endpoint
+        await apiRequest(
+          `/api/push/subscriptions/${encodeURIComponent(matchId)}`,
+          { method: 'DELETE', body: JSON.stringify({ endpoint }) },
+          auth.token,
+        )
+        await existing.unsubscribe()
+        setPushSubscribed(false)
+        return
+      }
+
+      const permission = await Notification.requestPermission()
+      if (permission !== 'granted') {
+        setPushError('Notification permission was not granted.')
+        return
+      }
+      const { publicKey } = await apiRequest<{ publicKey: string }>('/api/push/public-key')
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      })
+      const json = subscription.toJSON()
+      await apiRequest(
+        `/api/push/subscriptions/${encodeURIComponent(matchId)}`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            endpoint: subscription.endpoint,
+            p256dh: json.keys?.p256dh,
+            auth: json.keys?.auth,
+          }),
+        },
+        auth.token,
+      )
+      setPushSubscribed(true)
+    } catch (error) {
+      setPushError(getErrorMessage(error, 'Could not enable wicket notifications.'))
+    } finally {
+      setPushBusy(false)
+    }
   }
 
   function notifyLiveBall(ball: Ball) {
@@ -2042,6 +2123,23 @@ function App() {
                   <span />
                 </span>
               </button>
+              {isFan && (
+                <button
+                  className={`profile-alert-control ${pushSubscribed ? 'profile-alerts-on' : ''}`}
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={pushSubscribed}
+                  disabled={!pushSupported || pushBusy}
+                  onClick={() => void toggleWicketPush()}
+                >
+                  <span className="profile-alert-copy">
+                    <strong>Wicket push notifications</strong>
+                    <small>{pushSupported ? 'Notify me when the app is closed' : 'Not supported by this browser'}</small>
+                  </span>
+                  <span className="profile-alert-switch" aria-hidden="true"><span /></span>
+                </button>
+              )}
+              {pushError && <p className="profile-push-error" role="alert">{pushError}</p>}
               <button className="profile-signout" type="button" role="menuitem" onClick={signOut}>
                 Sign out
               </button>

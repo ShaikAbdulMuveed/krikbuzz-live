@@ -4,7 +4,7 @@ using Krikbuzz.Api.Contracts;
 
 namespace Krikbuzz.Api.Services;
 
-public sealed class BallFanout
+public sealed class BallFanout(RedisRealtimeBus? redisBus = null)
 {
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, Channel<object>>> _subscribers =
         new(StringComparer.Ordinal);
@@ -66,6 +66,15 @@ public sealed class BallFanout
     }
 
     private void PublishMessage(string matchId, object message)
+    {
+        PublishLocal(matchId, message);
+        if (redisBus is not null)
+        {
+            _ = redisBus.PublishAsync(matchId, message);
+        }
+    }
+
+    public void PublishLocal(string matchId, object message)
     {
         if (!_subscribers.TryGetValue(matchId, out var matchSubscribers))
         {

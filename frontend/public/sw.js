@@ -68,3 +68,44 @@ self.addEventListener('fetch', (event) => {
       })),
   )
 })
+
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Wicket! Krikbuzz Live',
+    body: 'A wicket has fallen in the live match.',
+    url: '/#match',
+  }
+  if (event.data) {
+    try {
+      payload = { ...payload, ...event.data.json() }
+    } catch {
+      payload.body = event.data.text()
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/favicon.svg',
+      badge: '/favicon.svg',
+      tag: `krikbuzz-${payload.title}`,
+      data: { url: payload.url || '/#match' },
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then(async (clients) => {
+        const target = new URL(event.notification.data?.url || '/#match', self.location.origin).href
+        const existing = clients.find((client) => 'focus' in client)
+        if (existing) {
+          await existing.navigate(target)
+          return existing.focus()
+        }
+        return self.clients.openWindow(target)
+      }),
+  )
+})

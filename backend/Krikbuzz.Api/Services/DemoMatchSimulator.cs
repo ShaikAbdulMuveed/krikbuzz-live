@@ -8,6 +8,7 @@ namespace Krikbuzz.Api.Services;
 public sealed class DemoMatchSimulator(
     IServiceScopeFactory scopeFactory,
     BallFanout fanout,
+    PushNotificationQueue pushQueue,
     ILogger<DemoMatchSimulator> logger) : BackgroundService
 {
     public const string MatchId = "demo";
@@ -161,6 +162,7 @@ public sealed class DemoMatchSimulator(
             await transaction.CommitAsync(cancellationToken);
             var response = BallResponse.From(ball);
             fanout.Publish(MatchId, response, lastCompletedOver, liveDetails);
+            pushQueue.Enqueue(response);
             if (scoredPredictions)
             {
                 var leaderboard = await LeaderboardQuery.LoadAsync(db, MatchId, cancellationToken);
