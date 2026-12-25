@@ -47,6 +47,90 @@ Open these tabs in this order:
 9. `README.md`
 10. `ARCHITECTURE.md`
 
+# Required pre-recording setup
+
+## Open the application and verify it is warm
+
+Before recording:
+
+1. Open <https://krikbuzz-live-ajc0.onrender.com/api/health>.
+2. Confirm it returns:
+
+```json
+{"status":"ok"}
+```
+
+3. Open the main live URL.
+4. Wait until a new ball arrives before starting the recording.
+5. Keep the browser at desktop width for the main demo.
+6. Have a separate 375 px mobile browser or responsive developer-tools view ready if the evaluator asks about mobile UX.
+
+Why warm the app?
+
+> Render Free can spin down after inactivity. Warming the API prevents the recording from beginning with a cold-start delay.
+
+## The required contract map
+
+Use this table if the evaluator asks “show me every required endpoint.”
+
+| Required behavior | File and line | What it does |
+|---|---|---|
+| `GET /api/health` | `HealthController.cs:7-18` | Returns `{"status":"ok"}` and a server-time header |
+| Signup | `AuthController.cs:22` | Validates email/name, hashes password, creates fan, sends OTP |
+| Login | `AuthController.cs:250` | Verifies password and email activation, then returns JWT |
+| Matches | `MatchesController.cs:15` | Builds the current score, situation, batters, bowler and over summary |
+| Balls after sequence | `MatchesController.cs:83` | Returns every persisted `Seq > since` |
+| WebSocket | `WebSocketController.cs:21` | Connects `/ws`, then replay and live delivery |
+| Prediction | `PredictionsController.cs:82` | Validates market, target, lock state and uniqueness |
+| Leaderboard | `LeaderboardController.cs:14` | Reads scored persisted predictions |
+| Chat | `ChatController.cs:65` | Rate-limits, moderates, stores and broadcasts |
+| Ask | `AskMatchController.cs:15` | Routes question through grounded stored facts |
+| Admin simulate | `MatchesController.cs:148-149` | Requires the server-issued admin role |
+
+## Startup and dependency wiring
+
+Open `backend/Krikbuzz.Api/Program.cs`.
+
+Point to lines **155-163**:
+
+```csharp
+await db.Database.MigrateAsync();
+if (!await db.Matches.AnyAsync(match => match.Id == DemoMatchSimulator.MatchId))
+{
+    db.Matches.Add(new Match
+    {
+        Id = DemoMatchSimulator.MatchId,
+```
+
+Explain:
+
+- `MigrateAsync()` applies checked-in EF Core migrations at startup
+- the app checks whether match ID `demo` exists
+- if it is absent, the app creates it
+- this makes a fresh database operational automatically
+
+Point to lines **225-229**:
+
+```csharp
+app.UseWebSockets();
+app.UseAuthentication();
+app.UseRateLimiter();
+app.UseAuthorization();
+app.MapControllers();
+```
+
+Explain the order:
+
+- WebSocket support is enabled
+- the JWT is authenticated
+- rate limiting is applied
+- role authorization is checked
+- controller routes are mapped
+
+Say:
+
+> The API, frontend, WebSocket route, authentication, and rate limiter are all one deployable service, but each concern has its own middleware or worker.
+
 # 0:00-2:00 — Introduce and show the live UI
 
 Point to:
@@ -72,6 +156,161 @@ Explain:
 - 2,800 milliseconds equals 2.8 seconds
 - the contract requires at least one ball every three seconds
 - Fast and Cinematic do not change this server timing
+
+# Mandatory deep-dive: auth and server roles
+
+Open `AuthController.cs`.
+
+## Signup: validate, hash, assign fan
+
+At line **22**, show the signup endpoint.
+
+Point to the password and role code around lines **128-136**:
+
+```csharp
+var user = new AppUser
+{
+    ...
+    Role = UserRoles.Fan,
+    CreatedAtUtc = DateTimeOffset.UtcNow
+};
+user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
+```
+
+Explain:
+
+- public signup always assigns `fan`
+- signup cannot choose `admin`
+- `HashPassword` stores a password hash, not plaintext
+- the verifier should not find a user password in the repository or browser
+
+Say:
+
+> The browser sends the password over HTTPS. The server hashes it with ASP.NET's password hasher and stores only the hash.
+
+## Email verification
+
+Point to `AuthController.cs` lines **228-244**:
+
+```csharp
+if (!user.EmailVerified)
+{
+    ...
+    user.EmailVerified = true;
+    await db.SaveChangesAsync(cancellationToken);
+}
+```
+
+Explain:
+
+- signup first sends a six-digit OTP
+- the account becomes usable after correct code confirmation
+- unverified users cannot use prediction, chat, or protected account actions
+
+## Login
+
+Open `AuthController.cs`, line **250**.
+
+Explain:
+
+1. Email or display name identifies the account.
+2. `VerifyHashedPassword` checks the password.
+3. Unverified users receive HTTP 403.
+4. A valid user receives the JWT and public user response.
+
+Say:
+
+> Wrong credentials do not reveal whether an email exists; both missing user and wrong password return an unauthorized login response.
+
+## JWT contents
+
+Open `JwtTokenService.cs`, lines **16-26**:
+
+```csharp
+new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+new Claim(JwtRegisteredClaimNames.Email, user.Email),
+new Claim(ClaimTypes.Name, user.Name),
+new Claim(ClaimTypes.Role, user.Role),
+new Claim("email_verified", user.EmailVerified ? "true" : "false"),
+```
+
+Explain:
+
+- `sub` is the internal user ID
+- email and name identify the account
+- role is either `fan` or `admin`
+- `email_verified` is explicit
+- the token expires after 24 hours and is HMAC-signed
+
+## Admin bootstrap and admin-only simulation
+
+Open `Program.cs`, lines **172-202**.
+
+Explain:
+
+- admin is created only from server deployment secrets
+- a public signup never executes this code
+- if the configured email already belongs to a fan, startup fails instead of upgrading silently
+
+Show `MatchesController.cs`, lines **148-149**:
+
+```csharp
+[Authorize(Roles = UserRoles.Admin)]
+[HttpPost("{id}/simulate")]
+```
+
+Say:
+
+> This endpoint can be tested with a fan token: authorization rejects it before the simulator method runs.
+
+# Mandatory deep-dive: scorecard correctness
+
+Open `ScorecardResponse.cs`.
+
+Point to lines **14-22**:
+
+```csharp
+var legalBalls = inningsBalls.Count(ball => ball.LegalDelivery);
+var runs = inningsBalls.Sum(ball => ball.TotalRuns);
+var wickets = inningsBalls.Count(ball => ball.Wicket);
+var overs = $"{legalBalls / 6}.{legalBalls % 6}";
+var runRate = legalBalls == 0
+    ? 0
+    : Math.Round((decimal)runs * 6 / legalBalls, 2, MidpointRounding.AwayFromZero);
+```
+
+Explain:
+
+- wides and no-balls are deliveries but not legal balls
+- overs count only `LegalDelivery` rows
+- total runs include batter runs and extras
+- wickets count stored wicket flags
+- `legalBalls / 6` gives completed overs
+- `legalBalls % 6` gives balls into the current over
+- run rate is `runs x 6 / legalBalls`
+
+Say:
+
+> This is why 7.4 overs means 46 legal balls. It is not based on the number of stored wide/no-ball events.
+
+Open `DemoMatchSimulator.cs`, lines **118-127**:
+
+```csharp
+var legalBallsAfterDelivery = (ball.Over - 1) * 6
+    + (ball.LegalDelivery ? ball.BallInOver : ball.BallInOver - 1);
+...
+var inningsComplete = CricketInningsRules.IsComplete(
+    legalBallsAfterDelivery,
+    wicketsBeforeDelivery + (ball.Wicket ? 1 : 0),
+    runsBeforeDelivery + ball.TotalRuns,
+    target);
+```
+
+Explain:
+
+- the code calculates legal balls before checking innings completion
+- an innings can finish at 120 legal balls, 10 wickets, or a completed chase
+- these stored values drive the next match state
 
 # 2:00-5:00 — The complete ball flow
 
@@ -642,6 +881,333 @@ End with evidence:
 - 50-client two-instance Redis test
 - verified background Web Push
 - live API health is OK
+
+# Complete frontend data flow
+
+## Initial page load
+
+Open `frontend/src/App.tsx`.
+
+Explain the frontend sequence in order:
+
+1. `GET /api/matches` loads the selected match and live scorecard.
+2. `GET /api/matches/demo/balls/recent` loads a bounded recent feed.
+3. The last sequence initializes `lastSeqRef`.
+4. The client opens the WebSocket with that `since`.
+5. Reconnect uses the same latest sequence.
+
+Why use recent balls instead of all history?
+
+> The API's main history endpoint remains available for replay, but the UI uses a bounded recent query so the page does not load the full lifetime of the demo match.
+
+## State and failure UX
+
+Explain these visible states:
+
+- loading: “Finding the live match” before initial data
+- WebSocket reconnecting: the score remains visible while the client retries
+- empty leaderboard/chat: specific empty messages
+- API errors: visible inline errors rather than silent success
+- disabled controls: prediction/chat unavailable until a verified fan is signed in
+- keyboard support: controls are real buttons, links and form fields
+- screen readers: labels, status messages, dialog roles, and descriptive delivery labels
+
+Say:
+
+> The UI does not assume the network or API always succeeds. Every important area has loading, empty, disabled, or error behavior.
+
+## Prediction race handling
+
+Open the `submitPrediction` function in `frontend/src/App.tsx`, around line **1465**.
+
+Explain:
+
+1. It refreshes the current markets at click time.
+2. If the simulator moved the target, it submits to the newly active target.
+3. If the first POST gets HTTP 409, it fetches markets again and retries once only when the target really changed.
+4. On success, the UI disables the controls and says “Your call is locked.”
+
+Say:
+
+> The 2.8-second timer creates a real race at an over boundary. The client resolves that race by refreshing the authoritative target before submission and retrying only a genuine target change.
+
+# Full API contract demonstration
+
+If the evaluator asks to see the HTTP contract, explain that `README.md` contains the implemented endpoint list, then show:
+
+```text
+GET  /api/health
+POST /api/auth/signup
+POST /api/auth/login
+GET  /api/matches
+GET  /api/matches/{id}/balls?since={seq}
+GET  /api/matches/{id}/leaderboard
+POST /api/matches/{id}/predictions
+POST /api/matches/{id}/chat
+POST /api/matches/{id}/ask
+POST /api/matches/{id}/simulate
+WS   /ws?matchId={id}&since={seq}
+```
+
+Describe the most important contract:
+
+- health returns exactly `{"status":"ok"}`
+- ball history returns `{ "balls": [...] }`
+- WebSocket ball events include `type: "ball"` and an integer `seq`
+- a prediction payload contains `innings`, `over`, and `bucket`
+- Ask returns `{ "answer": "..." }`
+- fan cannot access admin-only simulation
+
+Use the live pages:
+
+- `GET /api/health`
+- `GET /api/matches`
+- `GET /api/matches/demo/balls?since=0`
+- `GET /api/matches/demo/leaderboard`
+- `GET /api/matches/demo/predictions/markets`
+
+Warning:
+
+> Do not call `?since=0` for very long during the walkthrough because the demo keeps accumulating history. Use a recent sequence from `GET /api/matches`.
+
+# PWA and offline scorecard
+
+Open `frontend/src/main.tsx`, lines **12-16**:
+
+```typescript
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js')
+  })
+}
+```
+
+Explain:
+
+- service workers are registered only in a production build
+- development mode does not install a confusing stale cache
+
+Open `frontend/public/sw.js`.
+
+Point to lines **1-14**:
+
+- install caches the app shell
+- activate deletes old cache versions
+
+Point to lines **19-39**:
+
+- match/leaderboard/recent-ball requests use network first
+- a successful network response is cached
+- offline failure returns the last cached response
+
+Point to lines **43-52**:
+
+- page navigation falls back to the cached shell
+
+Say:
+
+> The PWA does not pretend that live balls continue offline. It shows the latest cached scorecard and delivery snapshot, and reconnects for fresh data when the network returns.
+
+# Voice Ask code path
+
+Open `frontend/src/App.tsx`, lines **1716-1805**.
+
+Explain:
+
+1. `getUserMedia` asks for microphone access.
+2. `MediaRecorder` records up to eight seconds.
+3. The audio is collected as a `Blob`.
+4. A multipart `FormData` field named `audio` is posted.
+5. The backend transcribes it.
+6. The transcript goes through the same grounded Ask service.
+7. The answer can be read aloud with speech synthesis.
+
+Open `AskMatchController.cs`, lines **38-70**.
+
+Show:
+
+```csharp
+await using var stream = audio.OpenReadStream();
+var question = await transcriber.TranscribeAsync(
+    stream,
+    audio.ContentType,
+    cancellationToken);
+var response = await askMatchService.AskAsync(
+    matchId,
+    question,
+    cancellationToken);
+```
+
+Say:
+
+> Voice does not bypass the safety rules. Voice is only a different input method. After transcription, it uses the exact same grounded Ask service as typed questions.
+
+Explain fallback:
+
+- supported recording APIs use Cloudflare transcription
+- a browser without recorder support can use browser speech recognition
+- errors are shown instead of silently submitting an empty question
+
+# Background Web Push full path
+
+Open `frontend/src/App.tsx`, lines **1220-1257**.
+
+Explain:
+
+1. Wait for the service worker.
+2. Check for an existing subscription.
+3. Request browser notification permission.
+4. Fetch the VAPID public key.
+5. Subscribe through `pushManager`.
+6. Store the endpoint and encryption keys through the authenticated API.
+
+Point to `PushNotificationWorker.cs`, lines **47-64**:
+
+```csharp
+await client.SendNotificationAsync(...);
+logger.LogInformation(
+    "Sent wicket Web Push notification for match {MatchId} to subscription {SubscriptionId}.",
+```
+
+Explain:
+
+- this is a server background worker
+- the simulator enqueues only persisted wickets
+- notification sending does not delay ball transaction or WebSocket fan-out
+- expired 404/410 subscriptions are deleted
+
+Open `frontend/public/sw.js`, lines **72-108**:
+
+- `push` displays the notification
+- `notificationclick` focuses an existing app window or opens the match
+
+Say:
+
+> Background push is different from the in-page notification. The service worker receives the event while the application tab is closed.
+
+# AI innings summary
+
+Open `InningsSummaryService.cs`, lines **56-113**.
+
+Explain:
+
+1. The service builds three facts from persisted deliveries.
+2. It provides those three facts to AI.
+3. The AI may rewrite titles and language only.
+4. The service validates exactly three results.
+5. The factual `text` is replaced from the original server fact list.
+6. AI or JSON failure falls back to the three grounded highlights.
+
+Say:
+
+> The summary model cannot add a fourth highlight or invent a stat because the final text comes from the three server-built facts.
+
+# Complete failure and recovery discussion
+
+## If PostgreSQL is temporarily unavailable
+
+- the simulator transaction cannot continue
+- no unpersisted ball is published
+- once the database returns, the persistent sequence remains authoritative
+
+## If Redis fails
+
+- `RedisRealtimeBus` catches publication failure
+- the current instance still delivers locally
+- `RedisRealtimeRelay` retries subscription every 15 seconds
+- reconnect replay can still use PostgreSQL
+- cross-instance live delivery is temporarily degraded, not silently claimed as healthy
+
+## If AI commentary fails
+
+- score delivery is already complete
+- factual template remains
+- the worker retries retryable failures up to its configured attempt limit
+
+## If moderation fails
+
+- explicit local policy still blocks known abuse
+- retryable provider failure may use audited conservative fallback
+- unavailable moderation never becomes unrestricted chat
+
+## If WebSocket disconnects
+
+- the UI reconnects using `lastSeqRef`
+- PostgreSQL replays missed sequences
+- live events arriving during replay are queued and duplicates removed
+
+## If a push subscription expires
+
+- the Web Push provider returns Gone or Not Found
+- the backend removes that persisted subscription
+
+# Engineering validation evidence
+
+Open `README.md` and show the Validation log.
+
+Explain each category:
+
+- unit tests cover scorecard, predictions, grounded Ask, commentary, moderation, Redis serialization and push queue
+- integration-style checks cover auth, admin authorization, replay ordering and predictions
+- frontend validation runs `npm run lint` and `npm run build`
+- live WebSocket test connects 50 clients
+- two-instance test distributes clients across primary and follower
+- live push test uses normal Chrome with the app tab closed
+
+Say:
+
+> Tests do not prove every future failure is impossible. They cover the required behaviors and protect the important code paths from regression.
+
+# Deployment explanation
+
+## Production path
+
+- Docker image builds React and ASP.NET
+- the API serves the built frontend from the same origin
+- Render provides HTTPS
+- PostgreSQL is the persistent database
+- Redis is the cross-instance realtime bus
+- secrets are Render environment variables, not repository files
+
+## Follower instance
+
+Explain:
+
+- the primary runs simulator, commentary, and push workers
+- the follower sets `Runtime__BackgroundProducersEnabled=false`
+- the follower still serves API and Redis WebSocket relay
+- this prevents duplicate balls or push notifications during the two-instance test
+
+## Main limitations
+
+Be honest:
+
+- Render Free can sleep
+- it can have cold-start delay
+- the database is free-tier and not a production SLA
+- provider AI quotas can throttle
+- 100,000 concurrent connections were not tested
+- production deployment would use always-on instances and a paid persistent database
+
+# Final complete walkthrough order
+
+When presenting, keep this sequence:
+
+1. live UI
+2. simulator and persist-before-publish
+3. frontend sequence tracking
+4. WebSocket replay and race protection
+5. scorecard arithmetic
+6. predictions
+7. chat moderation and rate limit
+8. auth and admin roles
+9. asynchronous commentary
+10. grounded Ask
+11. Redis cross-instance flow
+12. 100,000-user answer
+13. PWA, voice, push and summaries
+14. tests and limitations
+15. final summary
 
 # Likely evaluator questions
 
