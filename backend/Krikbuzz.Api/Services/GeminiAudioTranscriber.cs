@@ -69,11 +69,12 @@ public sealed class GeminiAudioTranscriber(
                 temperature = 0
             }
         };
-        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey)}";
+        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
             Content = JsonContent.Create(payload)
         };
+        request.Headers.Add("x-goog-api-key", apiKey);
 
         HttpResponseMessage response;
         try
@@ -95,9 +96,12 @@ public sealed class GeminiAudioTranscriber(
         {
             if (!response.IsSuccessStatusCode)
             {
+                var statusCode = (int)response.StatusCode;
                 throw new AiProviderException(
-                    $"The voice provider returned HTTP {(int)response.StatusCode}.",
-                    retryable: (int)response.StatusCode == 429 || (int)response.StatusCode >= 500);
+                    statusCode == 429
+                        ? "Voice transcription quota is temporarily exhausted. Try again later or type your question."
+                        : $"The voice provider returned HTTP {statusCode}.",
+                    retryable: statusCode == 429 || statusCode >= 500);
             }
 
             try
