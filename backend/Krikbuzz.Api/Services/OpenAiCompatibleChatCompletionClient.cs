@@ -67,7 +67,36 @@ public sealed class OpenAiCompatibleChatCompletionClient(
         };
         if (jsonMode)
         {
-            payload["response_format"] = new { type = "json_object" };
+            if (model.StartsWith("@cf/ibm-granite/", StringComparison.OrdinalIgnoreCase)
+                && feature == AiFeature.Commentary)
+            {
+                payload["response_format"] = new
+                {
+                    type = "json_schema",
+                    json_schema = new
+                    {
+                        name = "commentary_batch",
+                        schema = new
+                        {
+                            type = "object",
+                            properties = new
+                            {
+                                commentary = new
+                                {
+                                    type = "array",
+                                    items = new { type = "string" }
+                                }
+                            },
+                            required = new[] { "commentary" },
+                            additionalProperties = false
+                        }
+                    }
+                };
+            }
+            else
+            {
+                payload["response_format"] = new { type = "json_object" };
+            }
         }
 
         request.Content = JsonContent.Create(payload);

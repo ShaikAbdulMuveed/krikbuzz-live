@@ -148,6 +148,30 @@ public sealed class OpenAiCompatibleChatCompletionClientTests
         Assert.Contains("Moderate this message.", messages[0].GetProperty("content").GetString());
     }
 
+    [Fact]
+    public async Task CompleteAsyncUsesCommentarySchemaForCloudflareGranite()
+    {
+        var handler = new StubHandler(
+            HttpStatusCode.OK,
+            """{"choices":[{"message":{"content":"{\"commentary\":[\"line\"]}"}}]}""");
+        var client = CreateClient(handler);
+
+        await client.CompleteAsync(
+            AiFeature.Commentary,
+            "@cf/ibm-granite/granite-4.0-h-micro",
+            "system",
+            "user",
+            jsonMode: true,
+            CancellationToken.None);
+
+        using var request = JsonDocument.Parse(handler.RequestBody!);
+        var responseFormat = request.RootElement.GetProperty("response_format");
+        Assert.Equal("json_schema", responseFormat.GetProperty("type").GetString());
+        Assert.Equal(
+            "commentary_batch",
+            responseFormat.GetProperty("json_schema").GetProperty("name").GetString());
+    }
+
     private static OpenAiCompatibleChatCompletionClient CreateClient(
         StubHandler handler,
         Dictionary<string, string?>? additionalConfiguration = null)
