@@ -125,6 +125,29 @@ public sealed class OpenAiCompatibleChatCompletionClientTests
             handler.RequestUri?.ToString());
     }
 
+    [Fact]
+    public async Task CompleteAsyncUsesSingleUserMessageForModeration()
+    {
+        var handler = new StubHandler(
+            HttpStatusCode.OK,
+            """{"choices":[{"message":{"content":"safe"}}]}""");
+        var client = CreateClient(handler);
+
+        await client.CompleteAsync(
+            AiFeature.Moderation,
+            "llama-guard",
+            "Moderate this message.",
+            "Great shot!",
+            jsonMode: false,
+            CancellationToken.None);
+
+        using var request = JsonDocument.Parse(handler.RequestBody!);
+        var messages = request.RootElement.GetProperty("messages");
+        Assert.Equal(1, messages.GetArrayLength());
+        Assert.Equal("user", messages[0].GetProperty("role").GetString());
+        Assert.Contains("Moderate this message.", messages[0].GetProperty("content").GetString());
+    }
+
     private static OpenAiCompatibleChatCompletionClient CreateClient(
         StubHandler handler,
         Dictionary<string, string?>? additionalConfiguration = null)

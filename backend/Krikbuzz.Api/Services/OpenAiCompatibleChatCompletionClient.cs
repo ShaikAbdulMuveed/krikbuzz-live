@@ -45,15 +45,25 @@ public sealed class OpenAiCompatibleChatCompletionClient(
         using var request = new HttpRequestMessage(HttpMethod.Post, endpointUri);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
 
+        var messages = feature == AiFeature.Moderation
+            ? new object[]
+            {
+                new
+                {
+                    role = "user",
+                    content = $"{systemPrompt}\n\nMessage:\n{userPrompt}"
+                }
+            }
+            : new object[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user", content = userPrompt }
+            };
         var payload = new Dictionary<string, object>
         {
             ["model"] = model,
             ["temperature"] = 0,
-            ["messages"] = new object[]
-            {
-                new { role = "system", content = systemPrompt },
-                new { role = "user", content = userPrompt }
-            }
+            ["messages"] = messages
         };
         if (jsonMode)
         {
