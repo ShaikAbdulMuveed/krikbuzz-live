@@ -13,9 +13,14 @@ public sealed class ChatModerator(
     {
         try
         {
-            return new ChatModerationDecision(
-                await IsAllowedAsync(text, cancellationToken),
-                ChatModerationSources.Ai);
+            var aiAllowed = await IsAllowedAsync(text, cancellationToken);
+            if (aiAllowed && !LocalSafetyRules.IsAllowed(text))
+            {
+                return new ChatModerationDecision(
+                    false,
+                    ChatModerationSources.AiLocalPolicy);
+            }
+            return new ChatModerationDecision(aiAllowed, ChatModerationSources.Ai);
         }
         catch (ChatModerationUnavailableException exception)
             when (exception.InnerException is AiProviderException { Retryable: true })
@@ -116,6 +121,7 @@ public sealed record ChatModerationDecision(bool Allowed, string Source);
 public static class ChatModerationSources
 {
     public const string Ai = "ai";
+    public const string AiLocalPolicy = "ai-local-policy";
     public const string LocalFallback = "local-fallback";
 }
 

@@ -42,6 +42,19 @@ public sealed class ChatModeratorTests
         Assert.Equal(ChatModerationSources.LocalFallback, result.Source);
     }
 
+    [Fact]
+    public async Task ModerateAsyncBlocksAInsultEvenWhenAiAllowsIt()
+    {
+        var moderator = CreateModerator(new StubAiClient("{\"allowed\":true}"));
+
+        var result = await moderator.ModerateAsync(
+            "You are an idiot",
+            CancellationToken.None);
+
+        Assert.False(result.Allowed);
+        Assert.Equal(ChatModerationSources.AiLocalPolicy, result.Source);
+    }
+
     [Theory]
     [InlineData("fuck you")]
     [InlineData("You are an idiot")]
