@@ -2277,10 +2277,25 @@ function App() {
                   {match.situation.result && (
                     <span className="sticky-result">{match.situation.result}</span>
                   )}
-                  {latestBall && deliveryStage && (
-                    <span className="sticky-field-wrap" title={`${deliveryStage.label}: ${deliveryStage.detail}`}>
-                      <DeliveryField ball={latestBall} stage={deliveryStage} compact />
-                      <span>{deliveryStage.label}</span>
+                  {match.liveDetails.currentBatters.map((batter) => (
+                    <span
+                      className={`sticky-player ${batter.onStrike ? 'sticky-player-striker' : 'sticky-player-partner'}`}
+                      key={batter.name}
+                      aria-label={`${batter.name}${batter.onStrike ? ', on strike' : ''}, ${batter.runs} runs from ${batter.ballsFaced} balls`}
+                    >
+                      {batter.onStrike && <span className="sticky-striker-mark" aria-hidden="true">◆</span>}
+                      <strong>{batter.name}</strong>
+                      <span>{batter.runs} ({batter.ballsFaced})</span>
+                    </span>
+                  ))}
+                  {match.currentBowler && (
+                    <span
+                      className="sticky-player sticky-bowler"
+                      aria-label={`${match.currentBowler.name}: ${match.currentBowler.wickets} wickets for ${match.currentBowler.runsConceded} runs in ${match.currentBowler.overs} overs`}
+                    >
+                      <span className="sticky-bowler-mark" aria-hidden="true">B</span>
+                      <strong>{match.currentBowler.name}</strong>
+                      <span>{match.currentBowler.wickets}/{match.currentBowler.runsConceded} · {match.currentBowler.overs}ov</span>
                     </span>
                   )}
                 </div>

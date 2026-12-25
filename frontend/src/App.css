@@ -1239,29 +1239,6 @@ main {
   border-color: rgb(66 221 204 / 74%);
 }
 
-.mini-field-compact {
-  width: 72px;
-  height: 40px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-}
-
-.mini-field-compact .field-pitch {
-  border-width: 0;
-}
-
-.sticky-field-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  margin-left: auto;
-  color: #466249;
-  font-size: 8px;
-  font-weight: 750;
-  white-space: nowrap;
-}
-
 @keyframes field-ball-ground {
   0% { top: 17%; left: 49%; transform: scale(.8); }
   30% { top: 47%; left: 48%; transform: scale(1); }
@@ -1543,10 +1520,6 @@ main {
   gap: 5px 9px;
 }
 
-.sticky-field-wrap > span:last-child {
-  display: none;
-}
-
 .sticky-live-dot {
   width: 7px;
   height: 7px;
@@ -1554,6 +1527,55 @@ main {
   border-radius: 50%;
   background: #e56751;
   box-shadow: 0 0 0 3px #fff0ed;
+}
+
+.sticky-player {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border: 1px solid #e2eadf;
+  border-radius: 8px;
+  background: #f7faf4;
+  color: #617066;
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.sticky-player strong {
+  max-width: 88px;
+  overflow: hidden;
+  color: #405744;
+  font-size: 9px;
+  text-overflow: ellipsis;
+}
+
+.sticky-player-striker {
+  border-color: #cfe0bd;
+  background: #eef6e7;
+}
+
+.sticky-striker-mark {
+  color: #79a34d;
+  font-size: 6px;
+}
+
+.sticky-bowler {
+  border-color: #e5ded2;
+  background: #faf7f2;
+}
+
+.sticky-bowler-mark {
+  display: grid;
+  width: 15px;
+  height: 15px;
+  place-items: center;
+  border-radius: 50%;
+  background: #efe4d6;
+  color: #8a6348;
+  font-size: 7px;
+  font-weight: 850;
 }
 
 .sticky-batting-team {
@@ -3501,6 +3523,19 @@ a:focus-visible {
 
   .sticky-score-summary {
     gap: 4px 6px;
+  }
+
+  .sticky-player {
+    padding: 3px 5px;
+  }
+
+  .sticky-player strong {
+    max-width: 66px;
+    font-size: 8px;
+  }
+
+  .sticky-player-partner {
+    display: none;
   }
 
   .sticky-batting-team {
