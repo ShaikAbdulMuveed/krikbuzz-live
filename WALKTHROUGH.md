@@ -1,280 +1,689 @@
-# Krikbuzz Live: 20-Minute Walkthrough Guide
+# Krikbuzz Live: Detailed 20-Minute Code Walkthrough
 
-Use this guide as your speaking script. You do not need to memorize every line. Open the live app first, keep the files below ready, and explain the ideas in your own words.
+## Purpose
+
+Use this as a speaking guide. It gives you:
+
+- the screen or file to open
+- the exact line numbers to point to
+- the code meaning
+- the reason for the code
+- the sentence to say
+- likely interviewer questions
 
 Live app: <https://krikbuzz-live-ajc0.onrender.com>
 
-## Before you start
+## Important evidence and honesty
 
-Keep these six files open in VS Code:
-
-1. `backend/Krikbuzz.Api/Controllers/WebSocketController.cs`
-2. `backend/Krikbuzz.Api/Services/RedisRealtimeBus.cs`
-3. `backend/Krikbuzz.Api/Services/AskMatchService.cs`
-4. `backend/Krikbuzz.Api/Services/BallCommentaryWorker.cs`
-5. `backend/Krikbuzz.Api/Controllers/PredictionsController.cs`
-6. `backend/Krikbuzz.Api/Controllers/ChatController.cs`
-
-Also keep:
-
-- `README.md` for validation evidence
-- `ARCHITECTURE.md` for the system diagram
-- the live Krikbuzz page
-
-Important: say only what is verified. We verified 50 clients and two backend instances. Do not claim that 100,000 concurrent connections were tested.
-
-## The one-line project explanation
-
-Memorize this:
-
-> Krikbuzz Live is a mobile-first cricket match centre where a simulator persists every delivery, PostgreSQL stores the match truth, WebSockets update fans in real time, and AI adds grounded commentary, chat moderation, and match questions.
-
-## Minute-by-minute speaking plan
-
-## 0:00-2:00 — Introduce the problem and stack
-
-Show the live scorecard.
-
-Say:
-
-> I built the full web client and API. The client is React and TypeScript. The backend is ASP.NET Core 10. PostgreSQL stores users, deliveries, predictions, and chat. Native WebSockets provide live updates. Redis connects multiple backend instances. The demo match uses the ID `demo` and produces a delivery every 2.8 seconds.
-
-Show:
-
-- live score
-- runs, wickets, legal-ball overs, and run rate
-- current batters and bowler
-- delivery feed
-
-Simple explanation:
-
-> One ball is stored first. Only after it is safely stored is it sent to fans.
-
-## 2:00-5:00 — Demo the main product
-
-Move through the UI:
-
-1. Let one or two balls update live.
-2. Open Predictions and explain next-over and longer-term markets.
-3. Show the leaderboard.
-4. Show Fan Chat.
-5. Open “Ask the match”.
-6. Mention PWA, voice Ask, and background wicket push as bonus features.
-
-Say:
-
-> The live score, prediction target, leaderboard, and chat are connected to the real backend. They are not hard-coded UI screens.
-
-If a viewer asks about the “Fast/Cinematic” control:
-
-> Both modes use the same match and the same 2.8-second server feed. The toggle only changes the presentation.
-
-## 5:00-9:00 — Explain reconnect and replay
-
-Open `backend/Krikbuzz.Api/Controllers/WebSocketController.cs`.
-
-Explain the four steps:
-
-1. The browser sends its last seen sequence:
-   `/ws?matchId=demo&since=<last sequence>`
-2. The server subscribes this fan to the live queue first.
-3. The server reads every PostgreSQL ball where `Seq > since`, ordered from oldest to newest.
-4. The replay balls are sent, then queued live balls are drained.
-
-Say:
-
-> Subscribing first is important. If a new ball arrives while history is being queried, it waits in the live queue and is not lost.
-
-Then explain duplicate protection:
-
-> The server remembers the last sequence it sent. If a queued live ball has the same or an older sequence than replay, the server skips it.
-
-This is the key answer:
-
-> PostgreSQL is the replay authority. Redis is only for live cross-instance delivery.
-
-Possible follow-up: “What if the network disconnects?”
-
-> The browser reconnects using its last sequence. The API returns every missed persisted ball in order before continuing with live events.
-
-## 9:00-12:00 — Explain commentary without blocking
-
-Open `backend/Krikbuzz.Api/Services/BallCommentaryWorker.cs`.
-
-Explain:
-
-1. The simulator persists the delivery and immediately creates a factual template from its ball data.
-2. The WebSocket ball is published without waiting for AI.
-3. The background worker processes completed overs.
-4. Only validated AI lines replace the templates.
-5. If AI fails, the factual template remains and the worker retries safely.
-
-Say:
-
-> AI can be slow or unavailable without delaying the score. That is why commentary is asynchronous.
-
-Important point:
-
-> We do not reuse another player’s old AI sentence. If AI fails, the current ball keeps its own generated template, so the displayed player and outcome remain accurate.
-
-Possible follow-up: “Is every ball given AI commentary?”
-
-> Every ball immediately has grounded commentary. When a completed over is processed successfully, those lines are upgraded to AI-generated commentary. The worker validates the batch before publishing it.
-
-## 12:00-15:00 — Explain grounded “Ask the match”
-
-Open `backend/Krikbuzz.Api/Services/AskMatchService.cs`.
-
-Explain:
-
-1. The server loads only persisted match and ball data.
-2. It builds a controlled list of facts, such as top scorer, score, target, wickets, and last delivery.
-3. The question is routed to only relevant fact keys.
-4. The AI is allowed to return only a key, not a generated answer.
-5. The server returns the value already stored in the facts.
-6. Unsupported questions receive a refusal.
-
-Say:
-
-> The model chooses which stored fact is relevant. It never supplies the score or invents a number.
-
-Example:
-
-- Question: “Who is the top scorer?”
-- The AI may select `topScorer`.
-- The server returns the stored top-scorer name and runs.
-
-Possible follow-up: “What if the AI provider is down?”
-
-> A deterministic fallback can still select an unambiguous relevant fact. If there is no supported fact, the app refuses.
-
-## 15:00-18:00 — Explain predictions, locking, and chat
-
-Open `backend/Krikbuzz.Api/Controllers/PredictionsController.cs`.
-
-For predictions, explain:
-
-1. A PostgreSQL row lock serializes prediction submission with the simulator.
-2. The API checks the currently available market and target.
-3. The target must still be the exact innings and over being submitted.
-4. A unique database index allows only one prediction per user, market, innings, and over.
-5. Scoring runs when the target completes.
-
-Say:
-
-> A fan cannot predict an over after it has started, and the database prevents duplicate calls even if two requests arrive together.
-
-Open `backend/Krikbuzz.Api/Controllers/ChatController.cs`.
-
-For chat, explain:
-
-1. Fans must be signed in and email-verified.
-2. A five-message-per-ten-second server rate limit applies.
-3. AI moderation and conservative local rules inspect the message.
-4. Blocked abuse returns HTTP 422.
-5. Accepted messages are saved before WebSocket broadcast.
-
-## 18:00-19:30 — Explain Redis and 100,000 fans
-
-Open `backend/Krikbuzz.Api/Services/RedisRealtimeBus.cs`.
-
-Say:
-
-> Each backend instance first delivers an event to its own local WebSocket clients. It also publishes that event to Redis. Other backend instances receive it and deliver it to their own clients.
-
-Important details:
-
-- Every instance has an origin ID.
-- An instance ignores the Redis event that it published itself.
-- This prevents duplicate local delivery.
-- Redis does not store the match history; PostgreSQL does.
-- Redis is only the live bridge between instances.
-
-Verified result:
-
-> We tested 50 clients across two Render instances: 25 on each. All clients received the same five consecutive balls, and the slowest measured delivery was 240 milliseconds.
-
-If asked “What breaks first at 100,000 fans?”
-
-Give this answer:
-
-> The first limit is the number of long-lived connections and the memory/network capacity of each backend instance, not PostgreSQL writes. At 100,000 fans, use many WebSocket instances behind a load balancer, tune OS socket limits, monitor per-instance memory and outbound bandwidth, shard matches, and keep PostgreSQL replay traffic bounded. Redis pub/sub must also be monitored or split by match/channel. A separate connection gateway and event fan-out tier would be the next step.
-
-Be honest:
-
-> The architecture is ready to scale horizontally, but 100,000 concurrent users were not load-tested in this demo.
-
-## 19:30-20:00 — Close with validation
-
-Say:
-
-> The project meets the required contract and mandatory flows. It also includes Redis scale-out, AI innings summaries, PWA score caching, voice Ask, fan engagement, and verified background wicket push.
-
-List the strongest evidence:
+Verified:
 
 - 156 backend tests passed
 - frontend lint and production build passed
-- live health, matches, replay, predictions, leaderboard, chat, and Ask checked
-- 50 clients passed the under-one-second WebSocket test
-- two-instance Redis test passed at 240 ms maximum delivery
-- normal Chrome received background wicket push while the app was closed
+- 50 live WebSocket clients received five balls within one second
+- 50 clients were distributed across two backend instances
+- the latest two-instance maximum delay was 240 ms
+- background Web Push delivery was verified while the page was closed
 
-Finish:
+Do not claim that 100,000 concurrent users were tested or that Render Free is production-grade.
 
-> The main engineering decisions were to persist before publishing, use sequence-based replay, keep AI outside the score delivery path, validate all AI output against stored facts, and use Redis only for live cross-instance fan-out.
+## One-sentence explanation
 
-## Likely questions and short answers
+Memorize:
 
-### Why PostgreSQL?
+> Krikbuzz Live stores every delivery in PostgreSQL, sends it through WebSockets, uses Redis to connect multiple backend instances, and runs AI in the background so the live score is never blocked.
 
-It provides durable storage, ordered queries, transactions, row locking, foreign keys, and unique constraints needed for scores, predictions, and duplicate prevention.
+## Files to open
 
-### Why ASP.NET Core?
+Open these tabs in this order:
 
-It provides strong WebSocket support, JWT role authorization, background workers, Entity Framework, and a clear service/controller structure.
+1. `frontend/src/App.tsx`
+2. `backend/Krikbuzz.Api/Services/DemoMatchSimulator.cs`
+3. `backend/Krikbuzz.Api/Controllers/WebSocketController.cs`
+4. `backend/Krikbuzz.Api/Services/RedisRealtimeBus.cs`
+5. `backend/Krikbuzz.Api/Services/AskMatchService.cs`
+6. `backend/Krikbuzz.Api/Services/BallCommentaryWorker.cs`
+7. `backend/Krikbuzz.Api/Controllers/PredictionsController.cs`
+8. `backend/Krikbuzz.Api/Controllers/ChatController.cs`
+9. `README.md`
+10. `ARCHITECTURE.md`
 
-### Why does the WebSocket subscribe before replay?
+# 0:00-2:00 — Introduce and show the live UI
 
-To close the replay/live race. Balls created during the history query are queued and delivered after replay.
+Point to:
 
-### Why use Redis if PostgreSQL has every ball?
+- score, wickets, legal-ball overs, and run rate
+- current batters and bowler
+- ball-by-ball feed
+- predictions and leaderboard
+- fan chat and Ask the match
 
-PostgreSQL is the durable history. Redis is a fast temporary live bridge between backend processes. Loading every ball from PostgreSQL for every fan would be inefficient.
+Say:
 
-### How do you prevent Redis duplicates?
+> The frontend is React and TypeScript. The API is ASP.NET Core 10. PostgreSQL stores users, deliveries, predictions and chat. Native WebSockets provide live updates. Redis connects backend instances. The simulator creates a ball every 2.8 seconds.
 
-Each process stamps messages with an origin ID and ignores its own Redis message.
+Open `DemoMatchSimulator.cs`, line **15**:
 
-### Does AI block a score update?
+```csharp
+private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(2800);
+```
 
-No. The ball is persisted and published first. AI commentary runs in a separate background worker.
+Explain:
 
-### How do you stop Ask from inventing statistics?
+- 2,800 milliseconds equals 2.8 seconds
+- the contract requires at least one ball every three seconds
+- Fast and Cinematic do not change this server timing
 
-The model receives controlled stored facts and returns only a fact key. The API returns the stored value. Free-form numeric answers from the model are not used.
+# 2:00-5:00 — The complete ball flow
 
-### How are duplicate predictions stopped?
+## Save first, publish second
 
-The match row lock serializes the timing boundary, and a unique database index rejects duplicates.
+Open `DemoMatchSimulator.cs`, lines **130-131**:
 
-### Is chat fail-open or fail-closed?
+```csharp
+db.Balls.Add(ball);
+await db.SaveChangesAsync(cancellationToken);
+```
 
-Explicit abuse, threats, links, and contact details are blocked. A conservative local fallback is used only when the configured AI provider is temporarily unavailable.
+Explain:
 
-### What is the main production limitation?
+- `db.Balls.Add(ball)` adds the delivery to the EF Core database context
+- `SaveChangesAsync()` writes it to PostgreSQL
+- `await` means publication waits until the database write succeeds
 
-The demo uses Render Free resources. A cold start can delay connections, and the live simulator pauses while the service sleeps. A production deployment would use paid always-on instances and a paid database.
+Point to line **164**:
 
-## Your rehearsal checklist
+```csharp
+fanout.Publish(MatchId, response, lastCompletedOver, liveDetails);
+```
 
-Practice this twice:
+Say:
 
-1. Explain the app in one sentence.
-2. Demonstrate one live ball.
-3. Explain reconnect with five words: “subscribe, replay, skip duplicates, continue.”
-4. Explain AI grounding with five words: “model selects, server returns fact.”
-5. Explain Redis with five words: “local first, publish, relay, subscribe.”
-6. Answer the 100,000-fan question honestly.
-7. Close by listing the verified tests.
+> Save comes before publish. Every fan receives a durable delivery that reconnect logic can read later.
 
-Do not apologize for using AI tools. Explain your architecture confidently and accurately.
+## The client remembers the sequence
+
+Open `frontend/src/App.tsx`, line **695**:
+
+```typescript
+const lastSeqRef = useRef(0)
+```
+
+- the `ref` stores the latest received sequence
+- it is not displayed directly
+- it survives normal re-renders
+
+Point to lines **941-943**:
+
+```typescript
+setConnection(lastSeqRef.current === 0 ? 'connecting' : 'reconnecting')
+const url = `${WS_BASE}/ws?matchId=${encodeURIComponent(matchId)}&since=${lastSeqRef.current}`
+socket = new WebSocket(url)
+```
+
+Explain:
+
+- first connection has `since=0`
+- reconnect sends the last sequence
+- the query means “send every ball after this number”
+
+Point to line **960**:
+
+```typescript
+lastSeqRef.current = Math.max(lastSeqRef.current, message.seq)
+```
+
+Explain `Math.max`:
+
+> The browser never moves its saved sequence backward, even if an older or duplicate message arrives.
+
+# 5:00-9:00 — Reconnect and replay
+
+Open `WebSocketController.cs`.
+
+## Step 1: subscribe before reading history
+
+Line **48**:
+
+```csharp
+using var subscription = fanout.Subscribe(matchId);
+```
+
+Explain:
+
+- each client gets an in-memory live channel
+- the server subscribes before querying history
+- this closes the replay/live race
+
+Say:
+
+> If a ball arrives while PostgreSQL history is loading, it waits in this subscription queue. It cannot disappear.
+
+## Step 2: load missed balls
+
+Lines **56-59**:
+
+```csharp
+var replay = await db.Balls.AsNoTracking()
+    .Where(ball => ball.MatchId == matchId && ball.Seq > since)
+    .OrderBy(ball => ball.Seq)
+    .ToListAsync(connectionToken);
+```
+
+Explain line by line:
+
+- `AsNoTracking`: read-only database query; no updates are needed
+- `MatchId == matchId`: only this match
+- `Seq > since`: only balls the client missed
+- `OrderBy(Seq)`: preserve exact sequence order
+- `ToListAsync`: load asynchronously
+
+Example:
+
+> If the client disconnected at sequence 100, the server reads 101, 102, 103 and sends them in order.
+
+## Step 3: remember where replay ended
+
+Line **64**:
+
+```csharp
+var lastSentSeq = since;
+```
+
+Line **88**:
+
+```csharp
+lastSentSeq = response.Seq;
+```
+
+Explain:
+
+- `lastSentSeq` starts at the browser's `since`
+- it advances after every replay ball is successfully sent
+
+## Step 4: drain queued live events and remove duplicates
+
+Lines **105-119**:
+
+```csharp
+while (subscription.Reader.TryRead(out var message))
+{
+    if (message is BallSocketMessage ball && ball.Seq <= lastSentSeq)
+    {
+        continue;
+    }
+
+    if (!await SendMessageAsync(socket, message, connectionToken))
+    {
+        return new EmptyResult();
+    }
+
+    if (message is BallSocketMessage sentBall)
+    {
+        lastSentSeq = sentBall.Seq;
+    }
+}
+```
+
+Explain:
+
+- `TryRead` takes the next queued event
+- `Seq <= lastSentSeq` means replay already sent this ball
+- `continue` skips the duplicate
+- `SendMessageAsync` sends the missing event
+- `lastSentSeq` advances again
+
+## Exact answer to the reconnect question
+
+Say:
+
+> On reconnect, the browser sends its last sequence. The server subscribes to live delivery first, reads every missed PostgreSQL row in order, sends replay, and then drains the live queue. It skips any queued sequence already sent during replay.
+
+Why not use Redis for replay?
+
+> Redis pub/sub is not the durable history. PostgreSQL is the source of truth, so reconnect reads PostgreSQL.
+
+# 9:00-12:00 — AI commentary that does not block
+
+Open `BallCommentaryWorker.cs`.
+
+## Pending background work
+
+Lines **49-51**:
+
+```csharp
+.Where(candidate => candidate.CommentaryStatus == BallCommentaryStatuses.Pending
+    && (candidate.CommentaryRetryAfterUtc == null || candidate.CommentaryRetryAfterUtc <= now))
+```
+
+Explain:
+
+- only pending commentary jobs are selected
+- the retry time prevents immediate repeated provider calls
+
+## Generate the AI batch
+
+Lines **98-101**:
+
+```csharp
+commentaries = await generator.GenerateBatchAsync(
+    batch.Select(BallResponse.From).ToArray(),
+    cancellationToken);
+```
+
+Explain:
+
+- AI runs after the live ball has already been published
+- `BallResponse.From` contains the stored ball fields
+- a completed over is sent as one batch to reduce calls and cost
+
+## Save and publish upgraded commentary
+
+Lines **133-143**:
+
+```csharp
+batch[index].Commentary = commentaries[index];
+batch[index].CommentaryStatus = BallCommentaryStatuses.Completed;
+...
+fanout.PublishCommentary(
+    ball.MatchId,
+    new CommentarySocketMessage("commentary", batch[index].Seq, commentaries[index]));
+```
+
+Explain:
+
+- the sentence is attached to the correct sequence
+- it is persisted
+- a separate `commentary` WebSocket message updates the UI
+
+## Failure behavior
+
+Lines **104-109**:
+
+```csharp
+catch (AiProviderException exception)
+{
+    foreach (var delivery in batch)
+    {
+        ApplyFailureState(delivery, exception, DateTimeOffset.UtcNow);
+    }
+```
+
+Explain:
+
+- the score continues
+- the ball keeps its factual template
+- retryable provider failures are scheduled again
+- another player's old AI sentence is not reused
+
+Say:
+
+> AI can fail or be slow without delaying score updates. The ball event is sent first, and AI commentary is an asynchronous upgrade.
+
+# 12:00-15:00 — Grounded Ask
+
+Open `AskMatchService.cs`.
+
+## The AI is restricted
+
+Lines **14-17**:
+
+```csharp
+private const string SystemPrompt =
+    "You route questions to stored cricket facts. Return only JSON with a single property named fact. " +
+    "Choose exactly one of the allowed fact keys only if it directly answers the question. " +
+    "Otherwise return {\"fact\":null}. Never create, calculate, or return an answer or any other key.";
+```
+
+Explain:
+
+- AI cannot write a free-form final answer
+- it can select only one allowed fact key
+- it must return JSON
+
+## Build facts from stored data
+
+Lines **38-39**:
+
+```csharp
+var facts = MatchFactBuilder.Build(match, balls);
+var relevantFacts = AskMatchQuestionRouter.FindRelevantFacts(question, facts);
+```
+
+Explain:
+
+- server code builds facts from the stored match
+- the router keeps only facts relevant to this question
+
+## Model selects a key
+
+Lines **50-56**:
+
+```csharp
+var selection = await aiClient.CompleteAsync(
+    AiFeature.Ask,
+    model ?? string.Empty,
+    systemPrompt,
+    $"Question: {question}\nAvailable facts: {JsonSerializer.Serialize(relevantFacts, JsonOptions)}",
+    jsonMode: true,
+    cancellationToken);
+```
+
+Explain:
+
+- the model receives the question and controlled facts
+- `jsonMode` requires structured output
+
+## Server returns the actual value
+
+Line **58**:
+
+```csharp
+return new AskMatchResponse(AskMatchFactSelector.SelectAnswer(selection, relevantFacts) ?? Refusal);
+```
+
+Explain:
+
+> The model might select `topScorer`, but the server looks up the real top-scorer text in `relevantFacts`. The model never supplies the number.
+
+## Provider failure
+
+Line **66**:
+
+```csharp
+return new AskMatchResponse(AskMatchFactSelector.SelectFallback(relevantFacts, Refusal));
+```
+
+Explain:
+
+- only an unambiguous stored fact is used
+- uncertain or unsupported questions receive a refusal
+
+# 15:00-18:00 — Predictions and chat
+
+## Prediction locking
+
+Open `PredictionsController.cs`, line **115**:
+
+```csharp
+var match = await db.LockMatchAsync(matchId, cancellationToken);
+```
+
+Open `MatchDbContext.cs`, lines **23-26**:
+
+```csharp
+public Task<Match?> LockMatchAsync(string matchId, CancellationToken cancellationToken) =>
+    Matches.FromSqlInterpolated(
+            $"SELECT * FROM \"Matches\" WHERE \"Id\" = {matchId} FOR UPDATE")
+        .SingleOrDefaultAsync(cancellationToken);
+```
+
+Explain:
+
+- `FOR UPDATE` locks the match row in PostgreSQL
+- simulator and prediction use the same lock
+- the over cannot start halfway through a prediction transaction
+
+Point to `PredictionsController.cs`, line **132**:
+
+```csharp
+if (request.Innings != market.Inns || request.Over != market.LockAtOver)
+```
+
+Explain:
+
+- the browser's target is checked against the authoritative server target
+- a stale request is rejected
+
+Point to lines **153-159**:
+
+```csharp
+var alreadyPredicted = await db.Predictions.AnyAsync(prediction =>
+    prediction.MatchId == matchId
+    && prediction.UserId == userId
+    && prediction.Market == marketId
+    && prediction.Innings == request.Innings
+    && prediction.Over == request.Over, cancellationToken);
+```
+
+Then show `MatchDbContext.cs`, lines **93-100**:
+
+```csharp
+entity.HasIndex(prediction => new
+{
+    prediction.MatchId,
+    prediction.UserId,
+    prediction.Market,
+    prediction.Innings,
+    prediction.Over
+}).IsUnique();
+```
+
+Explain:
+
+- application code checks first
+- the unique index is the final database protection
+- two simultaneous requests cannot create duplicate predictions
+
+## Chat rate limit
+
+Open `ChatController.cs`, line **67**:
+
+```csharp
+[EnableRateLimiting("chat")]
+```
+
+Open `Program.cs`, lines **101-102**:
+
+```csharp
+PermitLimit = 5,
+Window = TimeSpan.FromSeconds(10),
+```
+
+Explain:
+
+- each user can send five messages per ten seconds
+- the sixth is HTTP 429
+
+## Chat moderation and storage
+
+Point to line **108**:
+
+```csharp
+decision = await moderator.ModerateAsync(text, cancellationToken);
+```
+
+Point to line **122**:
+
+```csharp
+return UnprocessableEntity(...)
+```
+
+Explain:
+
+- blocked abuse returns HTTP 422
+- that matches the required contract
+
+Point to lines **150-153**:
+
+```csharp
+await db.SaveChangesAsync(cancellationToken);
+
+fanout.PublishChat(matchId, ChatSocketMessage.From(response));
+```
+
+Say:
+
+> The message is stored first and broadcast second. A later page reload reads it from PostgreSQL.
+
+# 18:00-19:30 — Redis and 100,000 fans
+
+Open `RedisRealtimeBus.cs`.
+
+## Publish live event
+
+Lines **30-37**:
+
+```csharp
+var envelope = new RedisRealtimeEnvelope(
+    _origin,
+    matchId,
+    GetKind(message),
+    JsonSerializer.Serialize(message, message.GetType(), JsonOptions));
+await subscriber.PublishAsync(
+    RedisChannel.Literal(ChannelName),
+    JsonSerializer.Serialize(envelope, JsonOptions));
+```
+
+Explain:
+
+- `_origin` identifies this backend process
+- `MatchId` identifies the match
+- `GetKind` says ball, chat, commentary, leaderboard, or pulse
+- `Payload` is the JSON event
+
+## Prevent duplicate echo
+
+Lines **59-63**:
+
+```csharp
+var envelope = JsonSerializer.Deserialize<RedisRealtimeEnvelope>(
+    value.ToString(),
+    JsonOptions);
+if (envelope is null || envelope.Origin == _origin)
+{
+    return;
+}
+```
+
+Explain:
+
+> The publishing instance already sent the event to its local clients. Redis also returns that event on the channel, so the origin check prevents sending it twice.
+
+## Deliver in the second instance
+
+Lines **160-166**:
+
+```csharp
+logger.LogInformation("Redis realtime scale-out is enabled.");
+await bus.SubscribeAsync(
+    (matchId, message) =>
+    {
+        fanout.PublishLocal(matchId, message);
+        return Task.CompletedTask;
+    },
+```
+
+Explain:
+
+- Redis reaches another backend process
+- that process sends the event only to its own local WebSockets
+
+## Verified result
+
+Say:
+
+> We tested 50 clients across the primary and follower services. All received the same five consecutive sequences. The final measured maximum was 240 milliseconds.
+
+## What breaks first at 100,000?
+
+Answer:
+
+> The first bottleneck is open WebSocket connections: process memory, file descriptors, CPU, and outbound bandwidth. It is not the 2.8-second database write.
+
+Then give the scaling plan:
+
+1. multiple WebSocket backend instances behind a load balancer
+2. connection limit per instance
+3. monitor memory and outbound network
+4. Redis channel per match or shard
+5. bounded replay so reconnect never downloads unlimited history
+6. dedicated connection gateway at very large scale
+
+Be honest:
+
+> The two-instance path is implemented and tested. One hundred thousand concurrent connections were not tested.
+
+# 19:30-20:00 — Bonus and close
+
+## Push notification
+
+Open `PushNotificationWorker.cs`, line **47**:
+
+```csharp
+await client.SendNotificationAsync(...)
+```
+
+Explain:
+
+- subscriptions are persisted
+- the simulator queues only wickets
+- the worker sends asynchronously through VAPID
+- expired subscriptions are removed on 404 or 410
+
+## Authentication
+
+Open `Program.cs`, lines **121-134**:
+
+- JWT token signature, issuer, audience, and lifetime are validated
+- the server controls the role claim
+- the browser cannot make itself admin
+
+## Final closing
+
+Say:
+
+> The important engineering decisions are: persist before publish, sequence every ball, subscribe before reconnect replay, keep AI outside the critical score path, let the server return grounded facts, enforce prediction uniqueness in PostgreSQL, and use Redis only for cross-instance live fan-out.
+
+End with evidence:
+
+- 156 backend tests
+- frontend lint and build
+- 50-client live WebSocket test
+- 50-client two-instance Redis test
+- verified background Web Push
+- live API health is OK
+
+# Likely evaluator questions
+
+## “Why subscribe before replay?”
+
+> To prevent a ball arriving during the history query from being missed.
+
+## “Why sequence numbers?”
+
+> They identify every delivery, allow ordered replay, let clients resume after network loss, and allow duplicate suppression.
+
+## “Why PostgreSQL and Redis?”
+
+> PostgreSQL stores durable truth and supports replay. Redis carries temporary live events between instances.
+
+## “How is AI commentary non-blocking?”
+
+> A factual template is sent with the ball immediately. The AI worker upgrades completed-over commentary later.
+
+## “How does Ask avoid hallucination?”
+
+> The model selects an allowed key. The API validates it and returns the server's stored value, not model-generated statistics.
+
+## “How are duplicate predictions prevented?”
+
+> The server locks the match row, rechecks the active over, checks existing rows, and relies on a unique database index.
+
+## “How are roles protected?”
+
+> Roles come from validated JWT claims issued by the server. Controllers use server-side authorization attributes.
+
+# Rehearsal checklist
+
+Practice these short sentences:
+
+1. “Persist before publish.”
+2. “Client sends `since`.”
+3. “Subscribe, replay, skip duplicates, continue live.”
+4. “AI is asynchronous.”
+5. “Model selects a fact key; server returns the stored value.”
+6. “Row lock plus unique index protects predictions.”
+7. “Redis carries live events; PostgreSQL carries history.”
+8. “At 100,000, long-lived connections are the first bottleneck.”
+
+Point to the line first. Read the key code. Then explain why it exists.
