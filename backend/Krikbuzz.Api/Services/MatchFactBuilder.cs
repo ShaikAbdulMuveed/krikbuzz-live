@@ -100,6 +100,7 @@ public static class MatchFactBuilder
                 "Messages are checked by AI moderation and abusive messages are blocked.",
             ["accountRules"] =
                 "You can watch scores, chat history, and the public leaderboard without signing in. " +
+                "You can sign in with either your email address or an unambiguous display name. " +
                 "Posting, predicting, private prediction history, and account settings require a signed-in and email-verified account.",
             ["askHelp"] =
                 "You can ask about the stored score, wickets, overs, run rate, current over, last ball, chase equation, projected score, " +

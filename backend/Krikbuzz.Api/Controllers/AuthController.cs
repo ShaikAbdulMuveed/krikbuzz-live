@@ -206,23 +206,38 @@ public sealed class AuthController(
         LoginRequest request,
         CancellationToken cancellationToken)
     {
-        if (!EmailValidator.TryNormalize(request.Email, out _, out var normalizedEmail))
+        var identifier = request.Email.Trim();
+        if (identifier.Length == 0)
         {
-            return Unauthorized(new ProblemDetails { Title = "Email or password is incorrect." });
+            return Unauthorized(new ProblemDetails { Title = "Login details or password are incorrect." });
         }
-        var user = await db.Users.SingleOrDefaultAsync(
-            account => account.NormalizedEmail == normalizedEmail,
-            cancellationToken);
+
+        AppUser? user;
+        if (EmailValidator.TryNormalize(identifier, out _, out var normalizedEmail))
+        {
+            user = await db.Users.SingleOrDefaultAsync(
+                account => account.NormalizedEmail == normalizedEmail,
+                cancellationToken);
+        }
+        else
+        {
+            var loweredName = identifier.ToLowerInvariant();
+            var matches = await db.Users
+                .Where(account => account.Name.ToLower() == loweredName)
+                .Take(2)
+                .ToListAsync(cancellationToken);
+            user = matches.Count == 1 ? matches[0] : null;
+        }
 
         if (user is null)
         {
-            return Unauthorized(new ProblemDetails { Title = "Email or password is incorrect." });
+            return Unauthorized(new ProblemDetails { Title = "Login details or password are incorrect." });
         }
 
         var verification = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
         if (verification == PasswordVerificationResult.Failed)
         {
-            return Unauthorized(new ProblemDetails { Title = "Email or password is incorrect." });
+            return Unauthorized(new ProblemDetails { Title = "Login details or password are incorrect." });
         }
 
         if (verification == PasswordVerificationResult.SuccessRehashNeeded)

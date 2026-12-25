@@ -11,4 +11,5 @@ public sealed record PredictionMarketDefinition(
     int Inns,
     int LockAtOver,
     bool Locked,
-    IReadOnlyList<PredictionMarketOption> Options);
+    IReadOnlyList<PredictionMarketOption> Options,
+    string TeamName = "");

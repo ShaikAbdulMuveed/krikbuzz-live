@@ -34,6 +34,10 @@ public static class PredictionMarketService
                 .Where(ball => ball.MatchId == matchId && ball.Innings == innings)
                 .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken);
         var inningsStart = innings % 2 == 1 ? innings : innings - 1;
+        var battingTeam = innings % 2 == 1 ? fixture.Home.Name : fixture.Away.Name;
+        var bowlingTeam = innings % 2 == 1 ? fixture.Away.Name : fixture.Home.Name;
+        var nextBattingTeam = TeamForInnings(next?.Innings ?? innings);
+        var fixtureLabel = $"{fixture.Home.Name} vs {fixture.Away.Name}";
 
         return
         [
@@ -41,19 +45,20 @@ public static class PredictionMarketService
                 PredictionMarkets.NextOver,
                 "Next over",
                 next is null
-                    ? "Next over opens with the next innings"
-                    : $"How many runs in the {InningsLabel(next.Value.Innings)}, over {next.Value.Over}?",
+                    ? "The next over opens with the next innings."
+                    : $"How many runs will {nextBattingTeam} score in {InningsLabel(next.Value.Innings)}, over {next.Value.Over}?",
                 next?.Innings ?? innings,
                 next?.Over ?? 20,
                 next is null,
-                ["0-5", "6-10", "11+"]),
-            ScoreMarket(PredictionMarkets.Powerplay, "Powerplay", $"Predict the score after 6 overs from the current {currentRuns}.", innings, 6, legalBalls >= 36, DynamicRanges(currentRuns, legalBalls, 36, 55)),
-            ScoreMarket(PredictionMarkets.TenOvers, "At 10 overs", $"Predict the score at 10 overs from the current {currentRuns}.", innings, 10, legalBalls >= 60, DynamicRanges(currentRuns, legalBalls, 60, 85)),
-            ScoreMarket(PredictionMarkets.FifteenOvers, "At 15 overs", $"Predict the score at 15 overs from the current {currentRuns}.", innings, 15, legalBalls >= 90, DynamicRanges(currentRuns, legalBalls, 90, 130)),
-            ScoreMarket(PredictionMarkets.InningsTotal, "Innings total", $"Predict the final total from the current {currentRuns}.", innings, 20, legalBalls >= 120, DynamicRanges(currentRuns, legalBalls, 120, 175)),
-            new(PredictionMarkets.Winner, "Match winner", "Who wins this match? Locks after the powerplay.", inningsStart, 1, legalBalls >= 36, teams.Select(Option).ToList()),
-            new(PredictionMarkets.TopBatter, "Top batter", "Who finishes as this innings' top batter? Locks after the powerplay.", innings, 1, legalBalls >= 36, batting.Select(Option).ToList()),
-            new(PredictionMarkets.TopBowler, "Top bowler", "Who takes the most wickets this innings? Locks after the powerplay.", innings, 1, legalBalls >= 36, bowling.Select(Option).Take(5).ToList())
+                ["0-5", "6-10", "11+"],
+                nextBattingTeam),
+            ScoreMarket(PredictionMarkets.Powerplay, "Powerplay", $"Predict {battingTeam}'s score after 6 overs from the current {currentRuns}.", innings, 6, legalBalls >= 36, DynamicRanges(currentRuns, legalBalls, 36, 55), battingTeam),
+            ScoreMarket(PredictionMarkets.TenOvers, "At 10 overs", $"Predict {battingTeam}'s score at 10 overs from the current {currentRuns}.", innings, 10, legalBalls >= 60, DynamicRanges(currentRuns, legalBalls, 60, 85), battingTeam),
+            ScoreMarket(PredictionMarkets.FifteenOvers, "At 15 overs", $"Predict {battingTeam}'s score at 15 overs from the current {currentRuns}.", innings, 15, legalBalls >= 90, DynamicRanges(currentRuns, legalBalls, 90, 130), battingTeam),
+            ScoreMarket(PredictionMarkets.InningsTotal, "Innings total", $"Predict {battingTeam}'s final total from the current {currentRuns}.", innings, 20, legalBalls >= 120, DynamicRanges(currentRuns, legalBalls, 120, 175), battingTeam),
+            new(PredictionMarkets.Winner, "Match winner", $"Who wins {fixtureLabel}? Locks after the powerplay.", inningsStart, 1, legalBalls >= 36, teams.Select(Option).ToList(), fixtureLabel),
+            new(PredictionMarkets.TopBatter, "Top batter", $"Who finishes as {battingTeam}'s top batter? Locks after the powerplay.", innings, 1, legalBalls >= 36, batting.Select(Option).ToList(), battingTeam),
+            new(PredictionMarkets.TopBowler, "Top bowler", $"Who takes the most wickets for {bowlingTeam}? Locks after the powerplay.", innings, 1, legalBalls >= 36, bowling.Select(Option).Take(5).ToList(), bowlingTeam)
         ];
     }
 
@@ -74,13 +79,20 @@ public static class PredictionMarketService
         int innings,
         int over,
         bool locked,
-        IEnumerable<string> values) =>
-        new(id, label, prompt, innings, over, locked, values.Select(Option).ToList());
+        IEnumerable<string> values,
+        string teamName = "") =>
+        new(id, label, prompt, innings, over, locked, values.Select(Option).ToList(), teamName);
 
     private static PredictionMarketOption Option(string value) => new(value, value);
 
     private static string InningsLabel(int innings) =>
         innings % 2 == 1 ? "first innings" : "second innings";
+
+    private static string TeamForInnings(int innings)
+    {
+        var fixture = DemoFixtureSchedule.ForInnings(innings);
+        return innings % 2 == 1 ? fixture.Home.Name : fixture.Away.Name;
+    }
 
     public static IReadOnlyList<string> DynamicRanges(
         int currentRuns,

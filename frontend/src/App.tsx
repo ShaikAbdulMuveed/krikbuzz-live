@@ -24,6 +24,7 @@ import './App.css'
 type LoadState = 'loading' | 'ready' | 'error'
 type ConnectionState = 'connecting' | 'connected' | 'reconnecting'
 type PredictionBucket = '0-5' | '6-10' | '11+'
+type MatchAlert = { kind: 'wicket' | 'boundary'; message: string }
 
 const recentBallLimit = 24
 const wicketsPerInnings = 10
@@ -466,6 +467,8 @@ function App() {
   const [chatBusy, setChatBusy] = useState(false)
   const [chatError, setChatError] = useState('')
   const [askOpen, setAskOpen] = useState(false)
+  const [matchAlertsEnabled, setMatchAlertsEnabled] = useState(false)
+  const [liveAlert, setLiveAlert] = useState<MatchAlert | null>(null)
   const [readAnswersAloud, setReadAnswersAloud] = useState(() => (
     localStorage.getItem('krikbuzz.readAnswersAloud') !== 'false'
   ))
@@ -480,6 +483,9 @@ function App() {
   const askLauncherRef = useRef<HTMLButtonElement>(null)
   const wasAskOpenRef = useRef(false)
   const profileMenuRef = useRef<HTMLDivElement>(null)
+  const audioContextRef = useRef<AudioContext | null>(null)
+  const matchAlertsEnabledRef = useRef(matchAlertsEnabled)
+  const alertTimerRef = useRef<number | null>(null)
   const authDialogRef = useRef<HTMLDivElement>(null)
   const authLauncherRef = useRef<HTMLButtonElement>(null)
   const authNameRef = useRef<HTMLInputElement>(null)
@@ -499,6 +505,15 @@ function App() {
   const bowlingTeam = match
     ? (match.scorecard.innings % 2 === 1 ? match.awayTeam : match.homeTeam)
     : ''
+  useEffect(() => {
+    matchAlertsEnabledRef.current = matchAlertsEnabled
+  }, [matchAlertsEnabled])
+
+  useEffect(() => () => {
+    if (alertTimerRef.current !== null) window.clearTimeout(alertTimerRef.current)
+    void audioContextRef.current?.close()
+  }, [])
+
   useEffect(() => {
     if (!profileOpen) return
     const closeProfileMenu = (event: PointerEvent) => {
@@ -661,6 +676,7 @@ function App() {
               : message,
           ))
           if (message.seq > scoredSeqRef.current) {
+            notifyLiveBall(message)
             scoredSeqRef.current = message.seq
           }
           setMatch((current) => {
@@ -807,6 +823,67 @@ function App() {
     } finally {
       setAuthBusy(false)
     }
+  }
+
+  async function toggleMatchAlerts() {
+    if (matchAlertsEnabled) {
+      setMatchAlertsEnabled(false)
+      return
+    }
+
+    try {
+      if (!audioContextRef.current) audioContextRef.current = new AudioContext()
+      await audioContextRef.current.resume()
+    } catch {
+      setLiveAlert({ kind: 'boundary', message: 'Sound alerts are unavailable in this browser. Visual alerts are still on.' })
+    }
+    if ('Notification' in window && Notification.permission === 'default') {
+      await Notification.requestPermission()
+    }
+    setMatchAlertsEnabled(true)
+    matchAlertsEnabledRef.current = true
+  }
+
+  function notifyLiveBall(ball: Ball) {
+    if (!matchAlertsEnabledRef.current) return
+    const kind = ball.wicket ? 'wicket' : ball.batterRuns >= 4 ? 'boundary' : null
+    if (!kind) return
+
+    const title = kind === 'wicket' ? 'Wicket!' : ball.batterRuns === 6 ? 'Six!' : 'Four!'
+    const message = kind === 'wicket'
+      ? `${ball.dismissedBatterName ?? ball.batterName} is out · ${ball.over}.${ball.ball}`
+      : `${ball.batterName} scores ${ball.batterRuns} · ${ball.over}.${ball.ball}`
+    setLiveAlert({ kind, message })
+    if (alertTimerRef.current !== null) window.clearTimeout(alertTimerRef.current)
+    alertTimerRef.current = window.setTimeout(() => setLiveAlert(null), 5000)
+    playAlertSound(kind)
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification(`${title} · Krikbuzz Live`, {
+        body: message,
+        tag: `krikbuzz-${ball.seq}`,
+        silent: false,
+      })
+    }
+  }
+
+  function playAlertSound(kind: MatchAlert['kind']) {
+    const context = audioContextRef.current
+    if (!context || context.state !== 'running') return
+    const notes = kind === 'wicket' ? [440, 330, 220] : [660, 880]
+    notes.forEach((frequency, index) => {
+      const start = context.currentTime + index * 0.13
+      const oscillator = context.createOscillator()
+      const gain = context.createGain()
+      oscillator.type = kind === 'wicket' ? 'sawtooth' : 'sine'
+      oscillator.frequency.setValueAtTime(frequency, start)
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.015)
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16)
+      oscillator.connect(gain)
+      gain.connect(context.destination)
+      oscillator.start(start)
+      oscillator.stop(start + 0.18)
+    })
   }
 
   async function confirmSignup(event: FormEvent<HTMLFormElement>) {
@@ -1432,6 +1509,16 @@ function App() {
           <a href="#predictions">Predictions</a>
           <a href="#fan-zone">Fan zone</a>
         </nav>
+        <button
+          className={`match-alert-toggle ${matchAlertsEnabled ? 'alerts-enabled' : ''}`}
+          type="button"
+          aria-pressed={matchAlertsEnabled}
+          title={matchAlertsEnabled ? 'Turn off wicket and boundary alerts' : 'Enable wicket and boundary sound alerts'}
+          onClick={() => void toggleMatchAlerts()}
+        >
+          <span aria-hidden="true">{matchAlertsEnabled ? '♪' : '♩'}</span>
+          {matchAlertsEnabled ? 'Alerts on' : 'Match alerts'}
+        </button>
         <div className="account-nav" ref={profileMenuRef}>
           <button
             ref={authLauncherRef}
@@ -1479,6 +1566,12 @@ function App() {
           )}
         </div>
       </header>
+      {liveAlert && (
+        <div className={`live-match-alert alert-${liveAlert.kind}`} role="status" aria-live="assertive">
+          <strong>{liveAlert.kind === 'wicket' ? 'WICKET' : 'BOUNDARY'}</strong>
+          <span>{liveAlert.message}</span>
+        </div>
+      )}
 
       <main id="top">
         {loadState === 'loading' && (
@@ -1789,6 +1882,13 @@ function App() {
                   ))}
                 </div>
                 <p className="panel-copy">{activeMarket?.prompt ?? 'Loading prediction markets…'}</p>
+                {activeMarket?.teamName && (
+                  <div className="prediction-team">
+                    <span>Market for</span>
+                    <strong>{activeMarket.teamName}</strong>
+                    <span>{formatInningsLabel(activeMarket.inns)}</span>
+                  </div>
+                )}
                 <form onSubmit={submitPrediction}>
                   <fieldset className="market-options" disabled={!isFan || predictionBusy || !activeMarket || activeMarket.locked}>
                     <legend className="sr-only">Choose your prediction</legend>
@@ -1825,7 +1925,7 @@ function App() {
                 {prediction && (
                   <div className="prediction-receipt">
                     <span>Your latest call</span>
-                    <strong>{prediction.selection || prediction.bucket} · {formatInningsLabel(prediction.innings)}</strong>
+                    <strong>{prediction.teamName || activeMarket?.teamName} · {prediction.selection || prediction.bucket} · {formatInningsLabel(prediction.innings)}</strong>
                     {prediction.pointsScored !== null && <span>{prediction.pointsScored} points earned</span>}
                   </div>
                 )}
@@ -2043,7 +2143,7 @@ function App() {
                     <li key={item.id}>
                       <div className="prediction-history-over">
                         <strong>Over {item.over}</strong>
-                        <span>{formatInningsLabel(item.innings)}</span>
+                        <span>{item.teamName || 'Match'} · {formatInningsLabel(item.innings)}</span>
                       </div>
                       <div className="prediction-history-call">
                         <span>Your call</span>
@@ -2253,22 +2353,22 @@ function App() {
                 </label>
               )}
               <label>
-                Email
+                {authMode === 'signup' ? 'Email' : 'Email or display name'}
                 <input
                   ref={authEmailRef}
-                  type="email"
+                  type={authMode === 'signup' ? 'email' : 'text'}
                   value={authEmail}
                   onChange={(event) => {
                     setAuthEmail(event.target.value)
                     setEmailTouched(false)
                   }}
-                  onBlur={() => setEmailTouched(true)}
-                  pattern="[^\s@]+@[^\s@]+\.[^\s@]{2,}"
-                  autoComplete="email"
+                  onBlur={() => authMode === 'signup' && setEmailTouched(true)}
+                  pattern={authMode === 'signup' ? '[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}' : undefined}
+                  autoComplete={authMode === 'signup' ? 'email' : 'username'}
                   maxLength={320}
                   required
                 />
-                {emailTouched && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(authEmail) && (
+                {authMode === 'signup' && emailTouched && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(authEmail) && (
                   <small className="email-validation-error" role="alert">Enter a valid email such as name@example.com.</small>
                 )}
               </label>

@@ -13,4 +13,5 @@ public sealed record PredictionResponse(
     string Market = PredictionMarkets.NextOver,
     string Selection = "",
     string? Result = null,
-    DateTimeOffset? ScoredAtUtc = null);
+    DateTimeOffset? ScoredAtUtc = null,
+    string TeamName = "");

@@ -198,6 +198,7 @@ export interface PredictionResponse {
   selection: string
   result: string | null
   scoredAtUtc: string | null
+  teamName: string
 }
 
 export interface PredictionMarketOption {
@@ -213,6 +214,7 @@ export interface PredictionMarket {
   lockAtOver: number
   locked: boolean
   options: PredictionMarketOption[]
+  teamName: string
 }
 
 export interface AskResponse {

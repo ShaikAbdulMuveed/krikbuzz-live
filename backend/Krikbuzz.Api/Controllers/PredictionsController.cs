@@ -73,7 +73,10 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
                 prediction.ScoredAtUtc))
             .ToListAsync(cancellationToken);
 
-        return Ok(predictions);
+        return Ok(predictions.Select(prediction => prediction with
+        {
+            TeamName = TeamNameFor(prediction.Market, prediction.Innings)
+        }));
     }
 
     [HttpPost]
@@ -197,7 +200,22 @@ public sealed class PredictionsController(MatchDbContext db) : ControllerBase
             prediction.Market,
             prediction.Selection,
             prediction.Result,
-            prediction.ScoredAtUtc));
+            prediction.ScoredAtUtc,
+            market.TeamName));
+    }
+
+    private static string TeamNameFor(string market, int innings)
+    {
+        var fixture = DemoFixtureSchedule.ForInnings(innings);
+        if (market == PredictionMarkets.Winner)
+        {
+            return $"{fixture.Home.Name} vs {fixture.Away.Name}";
+        }
+        if (market == PredictionMarkets.TopBowler)
+        {
+            return innings % 2 == 1 ? fixture.Away.Name : fixture.Home.Name;
+        }
+        return innings % 2 == 1 ? fixture.Home.Name : fixture.Away.Name;
     }
 
     private async Task<(int Innings, int Over)?> GetNextPredictionOverAsync(

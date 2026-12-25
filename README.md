@@ -10,14 +10,14 @@ Krikbuzz Live is a mobile-first cricket match centre built with React + TypeScri
 | Persistent `demo` match and ball simulator | Implemented; complete two-innings T20 cycles, chase targets/results, projected totals and required run rate, rotating distinct international-team fixtures, plus legal-ball extras, free hits, and bowling figures; outcomes and rosters are fictional |
 | Scorecard and sequenced ball history | Implemented; ordering and `since` history verified locally |
 | WebSocket ball fan-out and reconnect replay | Implemented; replay-before-live ordering verified locally; run the included 50-client timing check before deployment |
-| Predictions, scoring, leaderboard | Implemented; tabbed next-over, milestone, winner, top-batter and top-bowler markets are locked and scored from persisted deliveries; leaderboard updates through WebSocket |
+| Predictions, scoring, leaderboard | Implemented; tabbed next-over, milestone, winner, top-batter and top-bowler markets show the relevant team, lock at their target, and score from persisted deliveries; leaderboard updates through WebSocket |
 | Chat persistence, history, rate limit, AI moderation | Implemented and live; public viewers can read bounded history, fans can post, and admins can delete messages |
 | AI commentary and “Ask the match” | Ball-data template commentary appears with each live delivery; an AI batch replaces it after the over when available. Ask the match remains grounded in stored facts |
 | Responsive match-centre UI | Implemented and connected to the API/WebSocket; includes both active batters, current bowler, current/last-over markers, and last-boundary context |
-| PWA and voice Ask | Implemented; the PWA caches score snapshots, the browser records voice questions, Gemini transcribes them, and the grounded Ask flow answers them |
-| Redis, push notifications | Not implemented |
+| PWA, voice Ask, live alerts | Implemented; the PWA caches score snapshots, the browser records voice questions, Cloudflare Workers AI transcribes them, grounded Ask can read answers aloud, and user-enabled wicket/boundary alerts provide sound and browser notifications while the app is open |
+| Redis and background Web Push | Not implemented |
 
-This is an in-progress project, not production-ready. The UI and API are deployed as a [Render demo](https://krikbuzz-live-ajc0.onrender.com). Admin bootstrap, Ask, moderation, and commentary provider settings are configured in the deployment environment; secrets are not published in this repository. Redis and push notifications are not implemented. The PWA caches the latest scorecard and delivery snapshot for offline viewing. An isolated [Cloudflare infrastructure spike](https://krikbuzz-live-spike.abdulmuveed.workers.dev) is also public, but it contains only sample balls and health/replay endpoints—not the Krikbuzz Live UI or full API. Do not use real personal data or production credentials.
+This is an in-progress project, not production-ready. The UI and API are deployed as a [Render demo](https://krikbuzz-live-ajc0.onrender.com). Admin bootstrap, Ask, moderation, and commentary provider settings are configured in the deployment environment; secrets are not published in this repository. Redis and background Web Push are not implemented. Live wicket/boundary sound and browser notifications work while the page is open and require the fan to enable them. The PWA caches the latest scorecard and delivery snapshot for offline viewing. An isolated [Cloudflare infrastructure spike](https://krikbuzz-live-spike.abdulmuveed.workers.dev) is also public, but it contains only sample balls and health/replay endpoints—not the Krikbuzz Live UI or full API. Do not use real personal data or production credentials.
 
 ## Requirements
 
@@ -133,7 +133,7 @@ The app itself requires Node.js 20.19+; the standalone load-test script requires
 - `POST /api/matches/{id}/simulate` (admin role required)
 - WebSocket `/ws?matchId=<id>&since=<seq>`
 
-Signup immediately sends a six-digit email OTP. The contract-compatible response still contains `token` and `user`, plus `verificationRequired` and `message`, but the frontend does not sign the user in. That pending token can only be used for email verification; chat, predictions, profile, password, and email changes require a verified account. Login also rejects unverified users. Auth endpoints are rate-limited per client IP.
+Signup immediately sends a six-digit email OTP. The contract-compatible response still contains `token` and `user`, plus `verificationRequired` and `message`, but the frontend does not sign the user in. That pending token can only be used for email verification; chat, predictions, profile, password, and email changes require a verified account. Login accepts either the account email or a unique display-name match and rejects unverified users. If a display name is duplicated, the fan must use email. Auth endpoints are rate-limited per client IP.
 
 The API test project covers scorecards, prediction scoring, fan-out, grounded question routing, commentary generation, and moderation decisions.
 
@@ -147,7 +147,7 @@ Public fan spectatorship is intentional: display names, points, and moderated ch
 
 ## Validation log
 
-- `dotnet test .\KrikbuzzLive.sln` — passed (125 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, live scorecard details, PostgreSQL URI normalization, bowling figures, batched commentary validation, feature-specific AI provider routing, grounded Ask fallback, voice response parsing, expanded stored-match facts, chat-deletion fan-out, realtime leaderboard fan-out, branded email templates, strict email validation, dynamic prediction ranges, and prediction market validation.
+- `dotnet test .\KrikbuzzLive.sln` — passed (136 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, live scorecard details, PostgreSQL URI normalization, bowling figures, batched commentary validation, feature-specific AI provider routing, grounded Ask fallback, voice response parsing, expanded stored-match facts, chat-deletion fan-out, realtime leaderboard fan-out, branded email templates, strict email validation, dynamic prediction ranges, and prediction market validation.
 - Local simulator timing check — two consecutive deliveries were persisted 2.79 seconds apart.
 - Local migration check — new bowler, dismissal, completed-run, and free-hit fields loaded from PostgreSQL successfully.
 - Local API integration checks — passed for health, signup/login, fan/admin authorization, sequenced history, admin simulation, prediction creation/duplicate rejection, leaderboard, and WebSocket replay-before-live ordering.

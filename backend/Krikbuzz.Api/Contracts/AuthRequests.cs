@@ -16,7 +16,7 @@ public sealed class SignupRequest
 
 public sealed class LoginRequest
 {
-    [Required, EmailAddress, MaxLength(320)]
+    [Required, MaxLength(320)]
     public string Email { get; init; } = string.Empty;
 
     [Required, MinLength(1), MaxLength(128)]
