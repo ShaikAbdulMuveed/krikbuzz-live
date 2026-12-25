@@ -9,6 +9,7 @@ import {
   type Ball,
   type BowlerFigures,
   type ChatMessage,
+  type CommentarySource,
   type FanPulseResponse,
   type FanStats,
   type FanPulseHistory,
@@ -131,6 +132,7 @@ function isMatchEvent(value: unknown): value is MatchEvent {
       && (value.commentarySource === undefined
         || value.commentarySource === null
         || value.commentarySource === 'ai'
+        || value.commentarySource === 'ai-cache'
         || value.commentarySource === 'template')
       && (value.lastCompletedOver === undefined
         || value.lastCompletedOver === null
@@ -144,7 +146,10 @@ function isMatchEvent(value: unknown): value is MatchEvent {
   if (value.type === 'commentary') {
     return typeof value.seq === 'number'
       && typeof value.commentary === 'string'
-      && (value.source === undefined || value.source === 'ai' || value.source === 'template')
+      && (value.source === undefined
+        || value.source === 'ai'
+        || value.source === 'ai-cache'
+        || value.source === 'template')
   }
 
   if (value.type === 'chat') {
@@ -680,7 +685,10 @@ function App() {
   const [deliveryClock, setDeliveryClock] = useState(() => performance.now())
   const lastSeqRef = useRef(0)
   const scoredSeqRef = useRef(0)
-  const pendingCommentariesRef = useRef(new Map<number, { commentary: string; source: 'ai' | 'template' }>())
+  const pendingCommentariesRef = useRef(new Map<number, {
+    commentary: string
+    source: CommentarySource
+  }>())
   const scorecardRef = useRef<HTMLDivElement>(null)
   const askQuestionRef = useRef<HTMLInputElement>(null)
   const askLauncherRef = useRef<HTMLButtonElement>(null)
@@ -2530,7 +2538,11 @@ function App() {
                       <p>{latestBall.commentary ?? 'The next delivery is on its way…'}</p>
                       {latestBall.commentarySource && (
                         <span className="commentary-source">
-                          {latestBall.commentarySource === 'template' ? 'BALL-DATA TEMPLATE' : 'AI COMMENTARY'}
+                          {latestBall.commentarySource === 'template'
+                            ? 'BALL-DATA TEMPLATE'
+                            : latestBall.commentarySource === 'ai-cache'
+                              ? 'AI COMMENTARY CACHE'
+                              : 'AI COMMENTARY'}
                         </span>
                       )}
                       <button
@@ -2566,7 +2578,11 @@ function App() {
                               <p>{ball.commentary}</p>
                               {ball.commentarySource && (
                                 <span className="commentary-source">
-                                  {ball.commentarySource === 'template' ? 'BALL-DATA TEMPLATE' : 'AI COMMENTARY'}
+                                  {ball.commentarySource === 'template'
+                                    ? 'BALL-DATA TEMPLATE'
+                                    : ball.commentarySource === 'ai-cache'
+                                      ? 'AI COMMENTARY CACHE'
+                                      : 'AI COMMENTARY'}
                                 </span>
                               )}
                             </>

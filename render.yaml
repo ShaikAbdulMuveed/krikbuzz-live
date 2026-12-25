@@ -28,6 +28,12 @@ services:
         sync: false
       - key: AI__ModerationModel
         sync: false
+      - key: AI__Moderation__ApiKey
+        sync: false
+      - key: AI__Moderation__ChatCompletionsEndpoint
+        sync: false
+      - key: AI__Moderation__Model
+        sync: false
       - key: AI__CommentaryModel
         sync: false
       - key: Email__ApiKey

@@ -7,9 +7,32 @@ public sealed class ChatModerator(
     IConfiguration configuration,
     ILogger<ChatModerator> logger)
 {
+    public async Task<ChatModerationDecision> ModerateAsync(
+        string text,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return new ChatModerationDecision(
+                await IsAllowedAsync(text, cancellationToken),
+                ChatModerationSources.Ai);
+        }
+        catch (ChatModerationUnavailableException exception)
+            when (exception.InnerException is AiProviderException { Retryable: true })
+        {
+            logger.LogWarning(
+                exception,
+                "AI moderation is temporarily unavailable; evaluating message with conservative local safety rules.");
+            return new ChatModerationDecision(
+                LocalSafetyRules.IsAllowed(text),
+                ChatModerationSources.LocalFallback);
+        }
+    }
+
     public async Task<bool> IsAllowedAsync(string text, CancellationToken cancellationToken)
     {
-        var model = configuration["AI:ModerationModel"];
+        var model = configuration["AI:Moderation:Model"]
+            ?? configuration["AI:ModerationModel"];
         if (string.IsNullOrWhiteSpace(model))
         {
             throw new ChatModerationUnavailableException(
@@ -60,4 +83,73 @@ public sealed class ChatModerator(
 public sealed class ChatModerationUnavailableException(string message, Exception? innerException = null)
     : Exception(message, innerException)
 {
+}
+
+public sealed record ChatModerationDecision(bool Allowed, string Source);
+
+public static class ChatModerationSources
+{
+    public const string Ai = "ai";
+    public const string LocalFallback = "local-fallback";
+}
+
+internal static class LocalSafetyRules
+{
+    private static readonly string[] BlockedPhrases =
+    [
+        "kill yourself",
+        "i will kill",
+        "i'll kill",
+        "go die",
+        "hate you",
+        "terrorist",
+        "rape",
+        "nazi",
+        "fucking idiot",
+        "stupid bitch",
+        "fuck you",
+        "idiot",
+        "moron",
+        "bastard",
+        "retard",
+        "slut",
+        "nigger",
+        "faggot"
+    ];
+
+    public static bool IsAllowed(string text)
+    {
+        var trimmed = text.Trim();
+        if (trimmed.Length is 0 or > 500)
+        {
+            return false;
+        }
+
+        var normalized = trimmed.ToLowerInvariant()
+            .Replace('0', 'o')
+            .Replace('1', 'i')
+            .Replace('3', 'e')
+            .Replace('4', 'a')
+            .Replace('5', 's')
+            .Replace('@', 'a');
+        if (BlockedPhrases.Any(phrase => normalized.Contains(
+                phrase,
+                StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        if (trimmed.Contains("http://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("https://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("www.", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains('@')
+            || System.Text.RegularExpressions.Regex.IsMatch(
+                trimmed,
+                @"\b(?:\+?\d[\d\s().-]{7,}\d)\b"))
+        {
+            return false;
+        }
+
+        return true;
+    }
 }

@@ -1,4 +1,5 @@
 using Krikbuzz.Api.Models;
+using Krikbuzz.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Krikbuzz.Api.Data;
@@ -110,6 +111,8 @@ public sealed class MatchDbContext(DbContextOptions<MatchDbContext> options) : D
             entity.HasKey(message => message.Id);
             entity.Property(message => message.MatchId).HasMaxLength(64).IsRequired();
             entity.Property(message => message.Text).HasMaxLength(1000).IsRequired();
+            entity.Property(message => message.ModerationSource).HasMaxLength(24).IsRequired()
+                .HasDefaultValue(ChatModerationSources.Ai);
             entity.HasOne<Match>()
                 .WithMany()
                 .HasForeignKey(message => message.MatchId)

@@ -102,10 +102,10 @@ public sealed class ChatController(
             return NotFound();
         }
 
-        bool isAllowed;
+        ChatModerationDecision decision;
         try
         {
-            isAllowed = await moderator.IsAllowedAsync(text, cancellationToken);
+            decision = await moderator.ModerateAsync(text, cancellationToken);
         }
         catch (ChatModerationUnavailableException exception)
         {
@@ -117,7 +117,7 @@ public sealed class ChatController(
             });
         }
 
-        if (!isAllowed)
+        if (!decision.Allowed)
         {
             return UnprocessableEntity(new ProblemDetails
             {
@@ -136,9 +136,17 @@ public sealed class ChatController(
             MatchId = matchId,
             UserId = userId,
             Text = text,
+            ModerationSource = decision.Source,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
         db.ChatMessages.Add(message);
+        if (decision.Source == ChatModerationSources.LocalFallback)
+        {
+            logger.LogWarning(
+                "Chat message {ChatMessageId} was accepted with conservative local fallback moderation for match {MatchId}.",
+                message.Id,
+                matchId);
+        }
         await db.SaveChangesAsync(cancellationToken);
 
         var response = new ChatResponse(message.Id, userName, text, message.CreatedAtUtc);

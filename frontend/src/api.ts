@@ -117,7 +117,7 @@ export interface Ball {
   deliveredAtUtc: string
 }
 
-export type CommentarySource = 'ai' | 'template'
+export type CommentarySource = 'ai' | 'ai-cache' | 'template'
 
 export interface BallEvent extends Ball {
   type: 'ball'

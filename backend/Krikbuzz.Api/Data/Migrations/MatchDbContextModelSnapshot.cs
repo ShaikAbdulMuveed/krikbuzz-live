@@ -199,6 +199,13 @@ namespace Krikbuzz.Api.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("ModerationSource")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasDefaultValue("ai");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasMaxLength(1000)

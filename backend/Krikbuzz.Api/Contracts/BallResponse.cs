@@ -50,5 +50,7 @@ public sealed record BallResponse(
             ? null
             : ball.CommentaryStatus == BallCommentaryStatuses.Completed
                 ? "ai"
-                : "template");
+                : ball.CommentaryStatus == BallCommentaryStatuses.Cached
+                    ? "ai-cache"
+                    : "template");
 }

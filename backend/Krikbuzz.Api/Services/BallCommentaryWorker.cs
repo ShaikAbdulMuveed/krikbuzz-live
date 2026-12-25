@@ -106,9 +106,45 @@ public sealed class BallCommentaryWorker(
                 ApplyFailureState(delivery, exception, DateTimeOffset.UtcNow);
             }
 
+            var cached = 0;
+            foreach (var delivery in batch)
+            {
+                var cachedCommentary = await AiCommentaryCache.FindAsync(
+                    db,
+                    delivery,
+                    cancellationToken);
+                if (cachedCommentary is null)
+                {
+                    continue;
+                }
+                delivery.Commentary = cachedCommentary;
+                delivery.CommentaryStatus = BallCommentaryStatuses.Cached;
+                delivery.CommentaryRetryAfterUtc = null;
+                cached++;
+            }
             await db.SaveChangesAsync(cancellationToken);
+            foreach (var delivery in batch.Where(delivery =>
+                         delivery.CommentaryStatus == BallCommentaryStatuses.Cached))
+            {
+                fanout.PublishCommentary(
+                    ball.MatchId,
+                    new CommentarySocketMessage(
+                        "commentary",
+                        delivery.Seq,
+                        delivery.Commentary!,
+                        "ai-cache"));
+            }
 
-            if (batch.Any(delivery => delivery.CommentaryStatus == BallCommentaryStatuses.Pending))
+            if (cached > 0)
+            {
+                logger.LogWarning(
+                    exception,
+                    "AI commentary batch failed for {MatchId}; used stored AI commentary for {CachedCount} of {BatchCount} deliveries.",
+                    ball.MatchId,
+                    cached,
+                    batch.Length);
+            }
+            else if (batch.Any(delivery => delivery.CommentaryStatus == BallCommentaryStatuses.Pending))
             {
                 logger.LogWarning(
                     exception,

@@ -78,4 +78,16 @@ public sealed class BallCommentaryWorkerTests
         Assert.Equal("Ball-data fallback.", ball.Commentary);
         Assert.Equal("template", BallResponse.From(ball).CommentarySource);
     }
+
+    [Fact]
+    public void CachedAiCommentaryIsReportedAsAiCache()
+    {
+        var ball = new BallDelivery
+        {
+            Commentary = "A cached AI line.",
+            CommentaryStatus = BallCommentaryStatuses.Cached
+        };
+
+        Assert.Equal("ai-cache", BallResponse.From(ball).CommentarySource);
+    }
 }

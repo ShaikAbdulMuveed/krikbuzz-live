@@ -12,7 +12,7 @@ Krikbuzz Live is a mobile-first cricket match centre built with React + TypeScri
 | WebSocket ball fan-out and reconnect replay | Implemented; replay-before-live ordering verified locally; run the included 50-client timing check before deployment |
 | Predictions, scoring, leaderboard | Implemented; tabbed next-over, milestone, winner, top-batter and top-bowler markets show the relevant team, lock at their target, and score from persisted deliveries; leaderboard updates through WebSocket |
 | Chat persistence, history, rate limit, AI moderation | Implemented and live; public viewers can read bounded history, fans can post, and admins can delete messages |
-| AI commentary and “Ask the match” | Ball-data template commentary appears with each live delivery; an AI batch replaces it after the over when available. Ask the match remains grounded in stored facts |
+| AI commentary and “Ask the match” | Every live delivery receives immediate ball-data commentary; completed AI batches replace it when available, and stored AI-originated commentary is reused for matching events during provider outages. Ask remains grounded in stored facts |
 | Responsive match-centre UI | Implemented and connected to the API/WebSocket; includes both active batters, current bowler, current/last-over markers, and last-boundary context |
 | Fan engagement | Fan Pulse provides a persistent, one-vote-per-over crowd momentum poll with realtime percentages; spectators can view it and verified fans can vote |
 | Fan hub | Verified fans get prediction accuracy, streaks and earned badges, settled crowd-pulse history, shareable call/match moments, and completed-innings summaries with exactly three stored-data-grounded highlights |
@@ -26,7 +26,7 @@ This is an in-progress project, not production-ready. The UI and API are deploye
 - .NET 10 SDK
 - Node.js 20.19+ and npm
 - PostgreSQL 18 (or a compatible supported PostgreSQL release)
-- An OpenAI-compatible chat-completions provider and API key for moderation and Ask the match; AI replacement commentary is optional because ball-data templates remain available
+- An OpenAI-compatible chat-completions provider and API key for moderation, Ask and live commentary; ball-data templates remain only the final emergency fallback
 - Optional Brevo API credentials and a verified single sender email for email verification and password reset
 
 ## Local setup
