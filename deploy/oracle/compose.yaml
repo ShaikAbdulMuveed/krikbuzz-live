@@ -40,6 +40,7 @@ services:
       Voice__Provider: ${VOICE_PROVIDER:-groq}
       Voice__ApiKey: ${VOICE_API_KEY:-}
       Voice__Model: ${VOICE_MODEL:-whisper-large-v3-turbo}
+      Voice__CloudflareAccountId: ${VOICE_CLOUDFLARE_ACCOUNT_ID:-}
     ports:
       - "127.0.0.1:8080:8080"
 

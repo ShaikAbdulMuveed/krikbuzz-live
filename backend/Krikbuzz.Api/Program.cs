@@ -44,12 +44,19 @@ builder.Services.AddHttpClient<IEmailSender, BrevoEmailSender>(
 var voiceProvider = builder.Configuration["Voice:Provider"] ?? "groq";
 builder.Services.AddHttpClient<GroqAudioTranscriber>(
     client => client.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient<CloudflareAudioTranscriber>(
+    client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHttpClient<GeminiAudioTranscriber>(
     client => client.Timeout = TimeSpan.FromSeconds(20));
 if (voiceProvider.Equals("gemini", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddScoped<IAudioTranscriber>(provider =>
         provider.GetRequiredService<GeminiAudioTranscriber>());
+}
+else if (voiceProvider.Equals("cloudflare", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddScoped<IAudioTranscriber>(provider =>
+        provider.GetRequiredService<CloudflareAudioTranscriber>());
 }
 else
 {
