@@ -5,7 +5,7 @@ namespace Krikbuzz.Api.Services;
 
 public sealed class GeminiAudioTranscriber(
     HttpClient httpClient,
-    IConfiguration configuration)
+    IConfiguration configuration) : IAudioTranscriber
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 

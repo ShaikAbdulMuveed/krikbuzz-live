@@ -38,6 +38,12 @@ services:
         value: Krikbuzz Live
       - key: Email__OtpSecret
         generateValue: true
+      - key: Voice__Provider
+        value: groq
+      - key: Voice__ApiKey
+        sync: false
+      - key: Voice__Model
+        value: whisper-large-v3-turbo
 
 databases:
   - name: krikbuzz-db

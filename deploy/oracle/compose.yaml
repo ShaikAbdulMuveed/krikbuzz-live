@@ -37,6 +37,9 @@ services:
       Email__From: ${EMAIL_FROM:-}
       Email__FromName: ${EMAIL_FROM_NAME:-Krikbuzz Live}
       Email__OtpSecret: ${EMAIL_OTP_SECRET:-}
+      Voice__Provider: ${VOICE_PROVIDER:-groq}
+      Voice__ApiKey: ${VOICE_API_KEY:-}
+      Voice__Model: ${VOICE_MODEL:-whisper-large-v3-turbo}
     ports:
       - "127.0.0.1:8080:8080"
 

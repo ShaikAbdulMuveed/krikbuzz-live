@@ -41,8 +41,21 @@ builder.Services.AddHttpClient<IAiChatCompletionClient, OpenAiCompatibleChatComp
     client => client.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient<IEmailSender, BrevoEmailSender>(
     client => client.Timeout = TimeSpan.FromSeconds(10));
+var voiceProvider = builder.Configuration["Voice:Provider"] ?? "groq";
+builder.Services.AddHttpClient<GroqAudioTranscriber>(
+    client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHttpClient<GeminiAudioTranscriber>(
     client => client.Timeout = TimeSpan.FromSeconds(20));
+if (voiceProvider.Equals("gemini", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddScoped<IAudioTranscriber>(provider =>
+        provider.GetRequiredService<GeminiAudioTranscriber>());
+}
+else
+{
+    builder.Services.AddScoped<IAudioTranscriber>(provider =>
+        provider.GetRequiredService<GroqAudioTranscriber>());
+}
 builder.Services.AddScoped<EmailOtpService>();
 builder.Services.AddScoped<ChatModerator>();
 builder.Services.AddScoped<AskMatchService>();

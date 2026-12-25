@@ -8,7 +8,7 @@ namespace Krikbuzz.Api.Controllers;
 [Route("api/matches/{matchId}/ask")]
 public sealed class AskMatchController(
     AskMatchService askMatchService,
-    GeminiAudioTranscriber transcriber,
+    IAudioTranscriber transcriber,
     ILogger<AskMatchController> logger)
     : ControllerBase
 {
