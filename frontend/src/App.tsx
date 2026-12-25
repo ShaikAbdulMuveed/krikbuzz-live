@@ -9,6 +9,7 @@ import {
   type Ball,
   type BowlerFigures,
   type ChatMessage,
+  type FanPulseResponse,
   type LeaderboardEntry,
   type LiveScorecardDetails,
   type Match,
@@ -162,6 +163,20 @@ function isMatchEvent(value: unknown): value is MatchEvent {
         && typeof entry.points === 'number'
         && typeof entry.predictions === 'number'
         && typeof entry.isCurrentUser === 'boolean')
+  }
+
+  if (value.type === 'fan_pulse') {
+    return typeof value.pollId === 'string'
+      && typeof value.question === 'string'
+      && typeof value.innings === 'number'
+      && typeof value.over === 'number'
+      && typeof value.totalVotes === 'number'
+      && Array.isArray(value.options)
+      && value.options.every((option) => isObject(option)
+        && typeof option.id === 'string'
+        && typeof option.label === 'string'
+        && typeof option.votes === 'number'
+        && typeof option.percentage === 'number')
   }
 
   return false
@@ -621,6 +636,9 @@ function App() {
   const [predictionHistory, setPredictionHistory] = useState<PredictionResponse[]>([])
   const [predictionHistoryLoading, setPredictionHistoryLoading] = useState(false)
   const [predictionHistoryError, setPredictionHistoryError] = useState('')
+  const [fanPulse, setFanPulse] = useState<FanPulseResponse | null>(null)
+  const [fanPulseBusy, setFanPulseBusy] = useState(false)
+  const [fanPulseError, setFanPulseError] = useState('')
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState('')
   const [askBusy, setAskBusy] = useState(false)
@@ -952,6 +970,10 @@ function App() {
               auth.token,
             ).then(setLeaderboard).catch(() => undefined)
           }
+        } else if (message.type === 'fan_pulse') {
+          setFanPulse((current) => current?.pollId === message.pollId
+            ? { ...message, currentUserOption: current.currentUserOption }
+            : current)
         }
       }
 
@@ -970,6 +992,30 @@ function App() {
       socket?.close()
     }
   }, [auth?.token, matchId])
+
+  useEffect(() => {
+    if (!matchId) return
+    let active = true
+    const loadPulse = async () => {
+      try {
+        const response = await apiRequest<FanPulseResponse>(
+          `/api/matches/${encodeURIComponent(matchId)}/pulse`,
+          {},
+          auth?.token,
+        )
+        if (active) {
+          setFanPulse(response)
+          setFanPulseError('')
+        }
+      } catch (error) {
+        if (active) setFanPulseError(getErrorMessage(error, 'Fan pulse is unavailable.'))
+      }
+    }
+    void loadPulse()
+    return () => {
+      active = false
+    }
+  }, [auth?.token, latestBall?.over, latestBall?.innings, matchId])
 
   useEffect(() => {
     if (!matchId) return
@@ -1325,6 +1371,25 @@ function App() {
       setPredictionError(getErrorMessage(error, 'Could not submit your prediction.'))
     } finally {
       setPredictionBusy(false)
+    }
+
+  }
+
+  async function voteFanPulse(option: string) {
+    if (!matchId || !isFan || !auth || fanPulse?.currentUserOption) return
+    setFanPulseBusy(true)
+    setFanPulseError('')
+    try {
+      const response = await apiRequest<FanPulseResponse>(
+        `/api/matches/${encodeURIComponent(matchId)}/pulse`,
+        { method: 'POST', body: JSON.stringify({ option }) },
+        auth.token,
+      )
+      setFanPulse(response)
+    } catch (error) {
+      setFanPulseError(getErrorMessage(error, 'Could not submit your fan pulse vote.'))
+    } finally {
+      setFanPulseBusy(false)
     }
   }
 
@@ -2467,6 +2532,52 @@ function App() {
               </div>
 
               <aside className="side-column" aria-label="Match interaction panels">
+                <section className="panel fan-pulse-panel" aria-labelledby="fan-pulse-heading">
+                  <div className="section-heading compact-heading">
+                    <div>
+                      <p className="eyebrow">THE CROWD HAS A VOICE</p>
+                      <h2 id="fan-pulse-heading">Fan pulse</h2>
+                    </div>
+                    <span className="pulse-live"><span /> LIVE</span>
+                  </div>
+                  {fanPulse ? (
+                    <>
+                      <p className="fan-pulse-question">{fanPulse.question}</p>
+                      <div className="fan-pulse-options">
+                        {fanPulse.options.map((option) => {
+                          const selected = fanPulse.currentUserOption === option.id
+                          return (
+                            <button
+                              className={selected ? 'pulse-option pulse-selected' : 'pulse-option'}
+                              type="button"
+                              key={option.id}
+                              disabled={!isFan || fanPulseBusy || Boolean(fanPulse.currentUserOption)}
+                              aria-pressed={selected}
+                              onClick={() => void voteFanPulse(option.id)}
+                            >
+                              <span className="pulse-option-label">
+                                <strong>{option.label}</strong>
+                                <span>{option.percentage}%</span>
+                              </span>
+                              <span className="pulse-meter">
+                                <span style={{ width: `${option.percentage}%` }} />
+                              </span>
+                              <small>{option.votes} fan{option.votes === 1 ? '' : 's'}</small>
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <div className="fan-pulse-footer">
+                        <span>{fanPulse.totalVotes} vote{fanPulse.totalVotes === 1 ? '' : 's'} this over</span>
+                        <span>{fanPulse.currentUserOption ? 'Your vote is locked' : isFan ? 'Choose one side' : 'Sign in to vote'}</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="fan-pulse-loading">Connecting to the crowd…</div>
+                  )}
+                  {fanPulseError && <p className="inline-error" role="alert">{fanPulseError}</p>}
+                </section>
+
                 <section className="panel leaderboard-panel" aria-labelledby="leaderboard-heading">
                   <div className="section-heading compact-heading">
                     <div>

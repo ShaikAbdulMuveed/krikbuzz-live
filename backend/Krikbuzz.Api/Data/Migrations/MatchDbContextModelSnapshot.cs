@@ -258,6 +258,45 @@ namespace Krikbuzz.Api.Data.Migrations
                     b.ToTable("EmailOtps");
                 });
 
+            modelBuilder.Entity("Krikbuzz.Api.Models.FanPulseVote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MatchId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Option")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("PollId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("MatchId", "PollId");
+
+                    b.HasIndex("PollId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("FanPulseVotes");
+                });
+
             modelBuilder.Entity("Krikbuzz.Api.Models.Match", b =>
                 {
                     b.Property<string>("Id")
@@ -380,6 +419,21 @@ namespace Krikbuzz.Api.Data.Migrations
 
             modelBuilder.Entity("Krikbuzz.Api.Models.EmailOtp", b =>
                 {
+                    b.HasOne("Krikbuzz.Api.Models.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Krikbuzz.Api.Models.FanPulseVote", b =>
+                {
+                    b.HasOne("Krikbuzz.Api.Models.Match", null)
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Krikbuzz.Api.Models.AppUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")

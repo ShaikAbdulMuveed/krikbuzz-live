@@ -153,12 +153,31 @@ export interface LeaderboardEvent {
   entries: LeaderboardEntry[]
 }
 
+export interface FanPulseOption {
+  id: string
+  label: string
+  votes: number
+  percentage: number
+}
+
+export interface FanPulseResponse {
+  type: 'fan_pulse'
+  pollId: string
+  question: string
+  innings: number
+  over: number
+  totalVotes: number
+  options: FanPulseOption[]
+  currentUserOption: string | null
+}
+
 export type MatchEvent =
   | BallEvent
   | CommentaryEvent
   | ChatEvent
   | ChatDeletedEvent
   | LeaderboardEvent
+  | FanPulseResponse
 
 export interface LeaderboardEntry {
   rank: number

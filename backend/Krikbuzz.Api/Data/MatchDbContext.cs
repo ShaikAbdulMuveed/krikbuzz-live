@@ -16,6 +16,8 @@ public sealed class MatchDbContext(DbContextOptions<MatchDbContext> options) : D
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<EmailOtp> EmailOtps => Set<EmailOtp>();
 
+    public DbSet<FanPulseVote> FanPulseVotes => Set<FanPulseVote>();
+
     public Task<Match?> LockMatchAsync(string matchId, CancellationToken cancellationToken) =>
         Matches.FromSqlInterpolated(
                 $"SELECT * FROM \"Matches\" WHERE \"Id\" = {matchId} FOR UPDATE")
@@ -117,6 +119,24 @@ public sealed class MatchDbContext(DbContextOptions<MatchDbContext> options) : D
                 .HasForeignKey(message => message.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(message => new { message.MatchId, message.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<FanPulseVote>(entity =>
+        {
+            entity.HasKey(vote => vote.Id);
+            entity.Property(vote => vote.MatchId).HasMaxLength(64).IsRequired();
+            entity.Property(vote => vote.PollId).HasMaxLength(100).IsRequired();
+            entity.Property(vote => vote.Option).HasMaxLength(24).IsRequired();
+            entity.HasOne<Match>()
+                .WithMany()
+                .HasForeignKey(vote => vote.MatchId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(vote => vote.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(vote => new { vote.PollId, vote.UserId }).IsUnique();
+            entity.HasIndex(vote => new { vote.MatchId, vote.PollId });
         });
 
         modelBuilder.Entity<EmailOtp>(entity =>

@@ -14,6 +14,7 @@ Krikbuzz Live is a mobile-first cricket match centre built with React + TypeScri
 | Chat persistence, history, rate limit, AI moderation | Implemented and live; public viewers can read bounded history, fans can post, and admins can delete messages |
 | AI commentary and “Ask the match” | Ball-data template commentary appears with each live delivery; an AI batch replaces it after the over when available. Ask the match remains grounded in stored facts |
 | Responsive match-centre UI | Implemented and connected to the API/WebSocket; includes both active batters, current bowler, current/last-over markers, and last-boundary context |
+| Fan engagement | Fan Pulse provides a persistent, one-vote-per-over crowd momentum poll with realtime percentages; spectators can view it and verified fans can vote |
 | PWA, voice Ask, live alerts | Implemented; the PWA caches score snapshots, the browser records voice questions, Cloudflare Workers AI transcribes them, grounded Ask can read answers aloud, and user-enabled wicket/boundary alerts provide sound and browser notifications while the app is open |
 | Redis and background Web Push | Not implemented |
 
@@ -126,6 +127,8 @@ The app itself requires Node.js 20.19+; the standalone load-test script requires
 - `POST /api/matches/{id}/predictions`
 - `GET /api/matches/{id}/predictions/markets` (anonymous market definitions and current locks)
 - `GET /api/matches/{id}/predictions` (verified fan's own prediction history)
+- `GET /api/matches/{id}/pulse` (public current-over crowd momentum poll)
+- `POST /api/matches/{id}/pulse` (verified fan vote; one vote per poll)
 - `POST /api/matches/{id}/chat`
 - `DELETE /api/matches/{id}/chat/{messageId}` (admin role required)
 - `POST /api/matches/{id}/ask`

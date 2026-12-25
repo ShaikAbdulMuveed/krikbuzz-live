@@ -60,6 +60,11 @@ public sealed class BallFanout
         PublishMessage(matchId, message);
     }
 
+    public void PublishPulse(string matchId, FanPulseResponse message)
+    {
+        PublishMessage(matchId, message);
+    }
+
     private void PublishMessage(string matchId, object message)
     {
         if (!_subscribers.TryGetValue(matchId, out var matchSubscribers))
