@@ -12,14 +12,14 @@ Krikbuzz Live is a mobile-first cricket match centre built with React + TypeScri
 | WebSocket ball fan-out and reconnect replay | Implemented; replay-before-live ordering verified locally; run the included 50-client timing check before deployment |
 | Predictions, scoring, leaderboard | Implemented; tabbed next-over, milestone, winner, top-batter and top-bowler markets show the relevant team, lock at their target, and score from persisted deliveries; leaderboard updates through WebSocket |
 | Chat persistence, history, rate limit, AI moderation | Implemented and live; public viewers can read bounded history, fans can post, and admins can delete messages |
-| AI commentary and “Ask the match” | Every live delivery receives immediate ball-data commentary; completed AI batches replace it when available, and stored AI-originated commentary is reused for matching events during provider outages. Ask remains grounded in stored facts |
+| AI commentary and “Ask the match” | Every live delivery receives immediate ball-data commentary; validated AI batches replace it when available, while failed provider calls retain the factual template instead of reusing unrelated player text. Ask remains grounded in stored facts |
 | Responsive match-centre UI | Implemented and connected to the API/WebSocket; includes both active batters, current bowler, current/last-over markers, and last-boundary context |
 | Fan engagement | Fan Pulse provides a persistent, one-vote-per-over crowd momentum poll with realtime percentages; spectators can view it and verified fans can vote |
 | Fan hub | Verified fans get prediction accuracy, streaks and earned badges, settled crowd-pulse history, shareable call/match moments, and completed-innings summaries with exactly three stored-data-grounded highlights |
 | PWA, voice Ask, live alerts | Implemented; the PWA caches score snapshots, the browser records voice questions, Cloudflare Workers AI transcribes them, grounded Ask can read answers aloud, and user-enabled wicket/boundary alerts provide sound and browser notifications while the app is open |
-| Redis and background Web Push | Implemented; Redis pub/sub activates when `Redis__ConnectionString` is configured, while VAPID-backed wicket push activates when `Push:*` settings are configured |
+| Redis and background Web Push | Implemented and live-configured; Redis pub/sub is enabled in Render, while VAPID-backed wicket push was verified from a normal browser with the Krikbuzz tab closed |
 
-This is an in-progress project, not production-ready. The UI and API are deployed as a [Render demo](https://krikbuzz-live-ajc0.onrender.com). Admin bootstrap, Ask, moderation, commentary, and Web Push provider settings are configured in the deployment environment; secrets are not published in this repository. Redis scale-out activates when a Redis connection is supplied. Verified fans can opt into VAPID-backed wicket push notifications that are delivered in the background, while wicket/boundary sound and foreground notifications work only while the page is open. The PWA caches the latest scorecard and delivery snapshot for offline viewing. An isolated [Cloudflare infrastructure spike](https://krikbuzz-live-spike.abdulmuveed.workers.dev) is also public, but it contains only sample balls and health/replay endpoints—not the Krikbuzz Live UI or full API. Do not use real personal data or production credentials.
+The UI and API are deployed as a [Render demo](https://krikbuzz-live-ajc0.onrender.com). Admin bootstrap, Ask, moderation, commentary, Redis, and Web Push provider settings are configured in the deployment environment; secrets are not published in this repository. Redis pub/sub is enabled for multi-instance WebSocket fan-out, but a two-instance production load test remains an operational verification item. Verified fans can opt into VAPID-backed wicket push notifications that are delivered in the background; background delivery was verified. The PWA caches the latest scorecard and delivery snapshot for offline viewing. An isolated [Cloudflare infrastructure spike](https://krikbuzz-live-spike.abdulmuveed.workers.dev) is also public, but it contains only sample balls and health/replay endpoints—not the Krikbuzz Live UI or full API. Do not use real personal data or production credentials.
 
 ## Requirements
 
@@ -154,7 +154,7 @@ Public fan spectatorship is intentional: display names, points, and moderated ch
 
 ## Validation log
 
-- `dotnet test .\KrikbuzzLive.sln` — passed (136 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, live scorecard details, PostgreSQL URI normalization, bowling figures, batched commentary validation, feature-specific AI provider routing, grounded Ask fallback, voice response parsing, expanded stored-match facts, chat-deletion fan-out, realtime leaderboard fan-out, branded email templates, strict email validation, dynamic prediction ranges, and prediction market validation.
+- `dotnet test .\KrikbuzzLive.sln` — passed (156 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, live scorecard details, PostgreSQL URI normalization, bowling figures, batched commentary validation, feature-specific AI provider routing, grounded Ask fallback, voice response parsing, expanded stored-match facts, chat-deletion fan-out, realtime leaderboard fan-out, branded email templates, strict email validation, dynamic prediction ranges, prediction locking, Redis, push queue, and prediction market validation.
 - Local simulator timing check — two consecutive deliveries were persisted 2.79 seconds apart.
 - Local migration check — new bowler, dismissal, completed-run, and free-hit fields loaded from PostgreSQL successfully.
 - Local API integration checks — passed for health, signup/login, fan/admin authorization, sequenced history, admin simulation, prediction creation/duplicate rejection, leaderboard, and WebSocket replay-before-live ordering.
@@ -169,6 +169,8 @@ Public fan spectatorship is intentional: display names, points, and moderated ch
 - `dotnet build .\KrikbuzzLive.sln` and `npm --prefix .\frontend run build` — passed.
 - Render live WebSocket check — 50 connected clients received five consecutive balls; maximum measured delay was 184 ms. The first check ran during cold start and hit the script's five-second connection timeout; after the service warmed, the full check passed.
 - Latest Render WebSocket check — 50 connected clients received five consecutive balls after warmup; measured delays were 52 ms, 45 ms, 202 ms, 385 ms and 117 ms. Render Free can still exceed the script's five-second connection timeout during cold start.
+- Render Redis check — the live backend logs `Redis realtime scale-out is enabled` against the provisioned Key Value service.
+- Render Web Push check — a normal Chrome session with notifications allowed was subscribed, the Krikbuzz tab was closed, and multiple real wicket events produced successful delivery logs.
 
 ## AI usage log
 

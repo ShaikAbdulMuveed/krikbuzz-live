@@ -10,11 +10,13 @@ flowchart LR
     Simulator["2.8-second T20 demo simulator"] -->|persist then publish| DB
     Simulator --> Fanout["In-process match fan-out"]
     Fanout --> WS
+    Fanout --> Redis["Redis realtime bus"]
+    Redis -->|"cross-instance event"| Fanout
     API -->|moderation and grounded Q&A| LLM["Feature-routed OpenAI-compatible providers"]
     CommentaryWorker["Background commentary worker"] -->|delivery facts only| LLM
 ```
 
-The React + TypeScript frontend is connected to the API and native WebSocket feed. Its match page loads a bounded recent-ball window, initializes from the current scorecard and live batter/bowler figures, and applies new sequenced deliveries as they arrive. Snapshots and replay/live ball messages carry the current batters, current-over markers, and last-boundary context. The WebSocket hub and demo simulator currently run in one API process.
+The React + TypeScript frontend is connected to the API and native WebSocket feed. Its match page loads a bounded recent-ball window, initializes from the current scorecard and live batter/bowler figures, and applies new sequenced deliveries as they arrive. Snapshots and replay/live ball messages carry the current batters, current-over markers, and last-boundary context. The production deployment has Redis pub/sub enabled while still running one API instance.
 
 ## Data model
 
@@ -34,9 +36,9 @@ The simulator writes a ball to PostgreSQL before publishing it to connected clie
 
 The standard ball-history endpoint returns every ball after `since` for reconnect replay. The UI uses a separate bounded recent-history endpoint (`/api/matches/{id}/balls/recent?limit=...`) so its initial page load does not grow with the lifetime of the demo match.
 
-The in-process channel fan-out is intentionally simple for the first version. It does not provide cross-instance delivery; Redis pub/sub is still required to scale the WebSocket hub horizontally.
+The in-process channel provides immediate local delivery. Redis pub/sub carries live events across API instances, with an origin identifier preventing each publishing process from replaying its own event. PostgreSQL remains the replay authority.
 
-Each persisted delivery receives a deterministic, ball-data-only commentary template before its live event is published. The UI labels that source explicitly. After an over completes, a database-backed worker requests one AI line per delivery; successful lines replace the templates through separate WebSocket events. If the provider is unavailable or returns invalid output, the template remains visible and the worker logs the failure.
+Each persisted delivery receives a deterministic, ball-data-only commentary template before its live event is published. The UI labels that source explicitly. After an over completes, a database-backed worker requests one validated AI line per delivery; successful lines replace the templates through separate WebSocket events. If the provider is unavailable or returns invalid output, the factual template remains visible and the worker logs the failure. Commentary is never reused from another player's delivery.
 
 Ask-the-match sends only server-computed match facts to the model. The model selects an allowed fact key; the API formats and returns the stored fact itself, and refuses questions outside the supported facts.
 
@@ -62,6 +64,6 @@ Chat history is read publicly through a bounded endpoint. Posting uses a per-use
 - Wides and no-balls are illegal deliveries, byes and leg-byes count as legal deliveries, extras contribute to team totals, and strike changes use completed runs. A no-ball grants a free hit; only a run-out can be generated on it. Five fictional bowlers rotate so no bowler exceeds four overs.
 - Current bowling figures are derived from persisted deliveries: byes/leg-byes are not charged to the bowler, wides/no-balls are, and run-outs are not credited as bowler wickets.
 - Outcomes and player names are generated for the demo, not sourced from real match data. This is not a complete Laws engine: it omits several rare dismissal/fielding cases and some wide/no-ball run-out details.
-- The current realtime hub is single-instance; Redis pub/sub is a scale-out follow-up.
+- Redis pub/sub is live-configured for cross-instance fan-out; a sustained two-instance test is still an operational verification item.
 - Moderation, commentary, and Q&A require configured provider models and an API key. Ask and moderation are live-verified; free-provider quota remains a reliability constraint for continuous commentary.
-- AI innings summaries and Redis scale-out remain follow-up work.
+- AI innings summaries and wicket Web Push are implemented. The production Redis path is configured but still needs a sustained two-instance load run before claiming the scale result as verified.
