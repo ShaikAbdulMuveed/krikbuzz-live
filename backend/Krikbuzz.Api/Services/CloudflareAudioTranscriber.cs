@@ -14,6 +14,7 @@ public sealed class CloudflareAudioTranscriber(
     {
         var accountId = configuration["Voice:CloudflareAccountId"];
         var apiToken = configuration["Voice:ApiKey"];
+        var normalizedContentType = NormalizeContentType(contentType);
         if (string.IsNullOrWhiteSpace(accountId) || string.IsNullOrWhiteSpace(apiToken))
         {
             throw new AiProviderException(
@@ -36,7 +37,7 @@ public sealed class CloudflareAudioTranscriber(
             Content = new ByteArrayContent(buffer.ToArray())
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiToken);
-        request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(normalizedContentType);
 
         HttpResponseMessage response;
         try
@@ -89,6 +90,18 @@ public sealed class CloudflareAudioTranscriber(
                     retryable: false,
                     exception);
             }
+
         }
+    }
+
+    internal static string NormalizeContentType(string contentType)
+    {
+        var normalized = contentType.Split(';', 2)[0].Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            "audio/webm" or "audio/ogg" or "audio/mp4" or "audio/wav" or "audio/mpeg"
+                or "audio/x-wav" => normalized == "audio/x-wav" ? "audio/wav" : normalized,
+            _ => normalized
+        };
     }
 }
