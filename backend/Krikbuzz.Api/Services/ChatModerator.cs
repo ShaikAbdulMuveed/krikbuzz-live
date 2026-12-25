@@ -67,16 +67,42 @@ public sealed class ChatModerator(
             {
                 return allowed.GetBoolean();
             }
-
-            throw new JsonException("Moderation response did not contain a boolean allowed decision.");
         }
         catch (JsonException exception)
         {
+            var normalized = content.Trim().ToLowerInvariant();
+            if (normalized == "safe"
+                || normalized.StartsWith("safe\n", StringComparison.Ordinal))
+            {
+                return true;
+            }
+            if (normalized == "unsafe"
+                || normalized.StartsWith("unsafe\n", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
             logger.LogError(exception, "AI moderation provider returned an invalid response.");
             throw new ChatModerationUnavailableException(
                 "The AI moderation response was invalid.",
                 exception);
         }
+
+        var guardDecision = content.Trim().ToLowerInvariant();
+        if (guardDecision == "safe"
+            || guardDecision.StartsWith("safe\n", StringComparison.Ordinal))
+        {
+            return true;
+        }
+        if (guardDecision == "unsafe"
+            || guardDecision.StartsWith("unsafe\n", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        logger.LogError("AI moderation provider returned an unsupported response shape.");
+        throw new ChatModerationUnavailableException(
+            "The AI moderation response was invalid.");
     }
 }
 

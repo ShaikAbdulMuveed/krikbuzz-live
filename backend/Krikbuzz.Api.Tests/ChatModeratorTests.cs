@@ -9,6 +9,8 @@ public sealed class ChatModeratorTests
     [Theory]
     [InlineData("{\"allowed\":true}", true)]
     [InlineData("{\"allowed\":false}", false)]
+    [InlineData("safe", true)]
+    [InlineData("unsafe\nS1", false)]
     public async Task IsAllowedAsyncUsesTheExplicitProviderDecision(string completion, bool expected)
     {
         var moderator = CreateModerator(new StubAiClient(completion));
