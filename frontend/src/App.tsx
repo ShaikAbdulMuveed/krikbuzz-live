@@ -414,6 +414,8 @@ function App() {
   const [authBusy, setAuthBusy] = useState(false)
   const [authError, setAuthError] = useState('')
   const [authMessage, setAuthMessage] = useState('')
+  const [displayNameAvailable, setDisplayNameAvailable] = useState<boolean | null>(null)
+  const [displayNameChecking, setDisplayNameChecking] = useState(false)
   const [signupPending, setSignupPending] = useState<SignupPendingResponse | null>(null)
   const [signupCode, setSignupCode] = useState('')
   const [emailTouched, setEmailTouched] = useState(false)
@@ -522,6 +524,35 @@ function App() {
     window.addEventListener('pointerdown', closeProfileMenu)
     return () => window.removeEventListener('pointerdown', closeProfileMenu)
   }, [profileOpen])
+
+  useEffect(() => {
+    if (authMode !== 'signup' || authName.trim().length === 0) {
+      return
+    }
+
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      setDisplayNameChecking(true)
+      try {
+        const response = await apiRequest<{ available: boolean }>(
+          `/api/auth/display-name-availability?name=${encodeURIComponent(authName.trim())}`,
+          { signal: controller.signal },
+        )
+        if (!controller.signal.aborted) setDisplayNameAvailable(response.available)
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+          setDisplayNameAvailable(null)
+        }
+      } finally {
+        if (!controller.signal.aborted) setDisplayNameChecking(false)
+      }
+    }, 350)
+
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [authMode, authName])
 
   useEffect(() => {
     const scorecard = scorecardRef.current
@@ -2345,11 +2376,24 @@ function App() {
                   <input
                     ref={authNameRef}
                     value={authName}
-                    onChange={(event) => setAuthName(event.target.value)}
+                    onChange={(event) => {
+                      setAuthName(event.target.value)
+                      setDisplayNameAvailable(null)
+                      setDisplayNameChecking(false)
+                    }}
                     autoComplete="name"
                     maxLength={100}
                     required
                   />
+                  {displayNameChecking && <small className="display-name-status">Checking availability…</small>}
+                  {!displayNameChecking && displayNameAvailable === true && (
+                    <small className="display-name-status display-name-available">Display name is available.</small>
+                  )}
+                  {!displayNameChecking && displayNameAvailable === false && (
+                    <small className="display-name-status display-name-unavailable" role="alert">
+                      That display name is already taken. Please choose another.
+                    </small>
+                  )}
                 </label>
               )}
               <label>
@@ -2385,7 +2429,7 @@ function App() {
                 />
               </label>
               {authError && <p className="inline-error" role="alert">{authError}</p>}
-              <button className="button button-dark button-full" type="submit" disabled={authBusy}>
+              <button className="button button-dark button-full" type="submit" disabled={authBusy || (authMode === 'signup' && displayNameAvailable === false)}>
                 {authBusy ? 'Please wait…' : authMode === 'signup' ? 'Create fan account' : 'Sign in'}
               </button>
             </form>}

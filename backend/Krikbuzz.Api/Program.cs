@@ -169,6 +169,7 @@ await using (var scope = app.Services.CreateAsyncScope())
                 Email = adminEmail.Trim(),
                 NormalizedEmail = normalizedEmail,
                 Name = "Match Administrator",
+                NormalizedName = "MATCH ADMINISTRATOR",
                 Role = UserRoles.Admin,
                 EmailVerified = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow

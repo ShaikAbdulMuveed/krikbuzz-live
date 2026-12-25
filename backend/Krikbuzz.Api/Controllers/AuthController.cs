@@ -2,6 +2,7 @@ using Krikbuzz.Api.Contracts;
 using Krikbuzz.Api.Data;
 using Krikbuzz.Api.Models;
 using Krikbuzz.Api.Services;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -37,6 +38,18 @@ public sealed class AuthController(
         {
             return BadRequest(new ProblemDetails { Title = "Display name cannot be blank." });
         }
+        var normalizedName = NormalizeDisplayName(name);
+        var nameTaken = await db.Users.AnyAsync(
+            user => user.NormalizedName == normalizedName && user.NormalizedEmail != normalizedEmail,
+            cancellationToken);
+        if (nameTaken)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "That display name is already taken.",
+                Detail = "Choose another display name."
+            });
+        }
         var existingUser = await db.Users.SingleOrDefaultAsync(
             user => user.NormalizedEmail == normalizedEmail,
             cancellationToken);
@@ -55,6 +68,26 @@ public sealed class AuthController(
                 {
                     Title = "An unverified account already exists with this email.",
                     Detail = "Sign in with the original password or reset the password."
+                });
+            }
+
+            existingUser.Name = name;
+            existingUser.NormalizedName = normalizedName;
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (
+                exception.InnerException is PostgresException
+                {
+                    SqlState: PostgresErrorCodes.UniqueViolation,
+                    ConstraintName: "IX_Users_NormalizedName"
+                })
+            {
+                return Conflict(new ProblemDetails
+                {
+                    Title = "That display name is already taken.",
+                    Detail = "Choose another display name."
                 });
             }
 
@@ -94,6 +127,7 @@ public sealed class AuthController(
             Email = email,
             NormalizedEmail = normalizedEmail,
             Name = name,
+            NormalizedName = normalizedName,
             Role = UserRoles.Fan,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
@@ -112,6 +146,19 @@ public sealed class AuthController(
             })
         {
             return Conflict(new ProblemDetails { Title = "An account with this email already exists." });
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "IX_Users_NormalizedName"
+            })
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "That display name is already taken.",
+                Detail = "Choose another display name."
+            });
         }
 
         try
@@ -221,12 +268,10 @@ public sealed class AuthController(
         }
         else
         {
-            var loweredName = identifier.ToLowerInvariant();
-            var matches = await db.Users
-                .Where(account => account.Name.ToLower() == loweredName)
-                .Take(2)
-                .ToListAsync(cancellationToken);
-            user = matches.Count == 1 ? matches[0] : null;
+            var normalizedName = NormalizeDisplayName(identifier);
+            user = await db.Users.SingleOrDefaultAsync(
+                account => account.NormalizedName == normalizedName,
+                cancellationToken);
         }
 
         if (user is null)
@@ -257,6 +302,26 @@ public sealed class AuthController(
 
         return Ok(tokenService.CreateToken(user));
     }
+
+    [HttpGet("display-name-availability")]
+    public async Task<ActionResult<DisplayNameAvailabilityResponse>> DisplayNameAvailability(
+        [FromQuery, Required, MaxLength(100)] string name,
+        CancellationToken cancellationToken)
+    {
+        var trimmedName = name.Trim();
+        if (trimmedName.Length == 0)
+        {
+            return BadRequest(new ProblemDetails { Title = "Enter a display name." });
+        }
+
+        var available = !await db.Users.AnyAsync(
+            user => user.NormalizedName == NormalizeDisplayName(trimmedName),
+            cancellationToken);
+        return Ok(new DisplayNameAvailabilityResponse(available));
+    }
+
+    private static string NormalizeDisplayName(string name) =>
+        name.Trim().ToUpperInvariant();
 
     [HttpPost("password/forgot")]
     [EnableRateLimiting("auth")]

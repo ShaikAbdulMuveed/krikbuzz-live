@@ -29,9 +29,11 @@ public sealed class MatchDbContext(DbContextOptions<MatchDbContext> options) : D
             entity.Property(user => user.Email).HasMaxLength(320).IsRequired();
             entity.Property(user => user.NormalizedEmail).HasMaxLength(320).IsRequired();
             entity.Property(user => user.Name).HasMaxLength(100).IsRequired();
+            entity.Property(user => user.NormalizedName).HasMaxLength(100).IsRequired();
             entity.Property(user => user.PasswordHash).HasMaxLength(500).IsRequired();
             entity.Property(user => user.Role).HasMaxLength(24).IsRequired();
             entity.HasIndex(user => user.NormalizedEmail).IsUnique();
+            entity.HasIndex(user => user.NormalizedName).IsUnique();
         });
 
         modelBuilder.Entity<Match>(entity =>

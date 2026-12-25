@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Krikbuzz.Api.Controllers;
 
@@ -40,8 +41,38 @@ public sealed class AccountController(
             return BadRequest(new ProblemDetails { Title = "Display name cannot be blank." });
         }
 
+        var normalizedName = name.ToUpperInvariant();
+        var nameTaken = await db.Users.AnyAsync(
+            candidate => candidate.Id != user.Id && candidate.NormalizedName == normalizedName,
+            cancellationToken);
+        if (nameTaken)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "That display name is already taken.",
+                Detail = "Choose another display name."
+            });
+        }
+
         user.Name = name;
-        await db.SaveChangesAsync(cancellationToken);
+        user.NormalizedName = normalizedName;
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "IX_Users_NormalizedName"
+            })
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "That display name is already taken.",
+                Detail = "Choose another display name."
+            });
+        }
         return Ok(tokenService.CreateToken(user));
     }
 

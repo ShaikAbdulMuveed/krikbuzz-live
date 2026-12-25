@@ -2285,6 +2285,21 @@ a:focus-visible {
   font-size: 9px !important;
 }
 
+.display-name-status {
+  display: block;
+  margin-top: 3px;
+  color: #78847b;
+  font-size: 9px;
+}
+
+.display-name-available {
+  color: #387145;
+}
+
+.display-name-unavailable {
+  color: #a54b45;
+}
+
 .auth-tabs {
   display: flex;
   gap: 4px;
