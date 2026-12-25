@@ -107,7 +107,7 @@ With the API and persistent demo simulator running, use Node.js 22.4+ (for its b
 node .\scripts\websocket-load-test.mjs
 ```
 
-The app itself requires Node.js 20.19+; the standalone load-test script requires Node.js 22.4+ for its built-in WebSocket client. The script defaults to `http://localhost:5120`, match `demo`, 50 clients, 5 balls, and a 1000 ms latency limit. It uses the health response's `X-Server-Time-Ms` header to compensate for client/server clock skew. Options can be set as `--url=http://localhost:5120`, `--match=demo`, `--clients=50`, `--balls=5`, and `--max-latency-ms=1000`. Only run this check against an environment you own or are authorized to test. A successful local run does not replace a test on the deployed link.
+The app itself requires Node.js 20.19+; the standalone load-test script requires Node.js 22.4+ for its built-in WebSocket client. The script defaults to `http://localhost:5120`, match `demo`, 50 clients, 5 balls, and a 1000 ms latency limit. It uses the health response's `X-Server-Time-Ms` header to compensate for client/server clock skew. Options can be set as `--url=http://localhost:5120`, `--urls=https://instance-a,https://instance-b`, `--match=demo`, `--clients=50`, `--balls=5`, `--max-latency-ms=1000`, and `--connection-timeout-ms=15000`. With `--urls`, clients are distributed round-robin across the configured instances. Only run this check against an environment you own or are authorized to test. A successful local run does not replace a test on the deployed link.
 
 ## API contract implemented so far
 
@@ -173,6 +173,7 @@ Public fan spectatorship is intentional: display names, points, and moderated ch
 - Latest Render WebSocket check — 50 connected clients received five consecutive balls after warmup; measured delays were 52 ms, 45 ms, 202 ms, 385 ms and 117 ms. Render Free can still exceed the script's five-second connection timeout during cold start.
 - Render Redis check — the live backend logs `Redis realtime scale-out is enabled` against the provisioned Key Value service.
 - Render Web Push check — a normal Chrome session with notifications allowed was subscribed, the Krikbuzz tab was closed, and multiple real wicket events produced successful delivery logs.
+- Render two-instance Redis check — 50 clients were distributed round-robin across the producer and a Redis-relay follower; both sets received the same five consecutive balls, and the maximum measured delivery delay was 239 ms.
 
 ## AI usage log
 

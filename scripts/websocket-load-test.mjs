@@ -19,6 +19,7 @@ const apiBases = (options.urls ?? apiBase)
 const clientCount = Number(options.clients ?? 50)
 const ballCount = Number(options.balls ?? 5)
 const maxLatencyMs = Number(options['max-latency-ms'] ?? 1000)
+const connectionTimeoutMs = Number(options['connection-timeout-ms'] ?? 15000)
 const matchId = options.match ?? 'demo'
 
 if (!Number.isInteger(clientCount) || clientCount < 1 || clientCount > 200) {
@@ -29,6 +30,9 @@ if (!Number.isInteger(ballCount) || ballCount < 1 || ballCount > 100) {
 }
 if (!Number.isFinite(maxLatencyMs) || maxLatencyMs < 1) {
   throw new Error('--max-latency-ms must be a positive number.')
+}
+if (!Number.isFinite(connectionTimeoutMs) || connectionTimeoutMs < 1) {
+  throw new Error('--connection-timeout-ms must be a positive number.')
 }
 
 async function getServerClockOffset(baseUrl) {
@@ -66,7 +70,7 @@ const clockSync = clockSyncs.reduce((best, current) =>
   current.roundTripMs < best.roundTripMs ? current : best)
 
 async function getMatch() {
-  const response = await fetch(`${apiBase}/api/matches`)
+  const response = await fetch(`${apiBases[0]}/api/matches`)
   if (!response.ok) {
     throw new Error(`Could not load matches: HTTP ${response.status}.`)
   }
@@ -91,7 +95,7 @@ function openClient(baseUrl, since, sockets) {
       settled = true
       reject(new Error('WebSocket connection did not open within 5 seconds.'))
       socket.close()
-    }, 5000)
+    }, connectionTimeoutMs)
 
     const client = {
       socket,
