@@ -43,6 +43,7 @@ public sealed class MatchFactBuilderTests
         Assert.Equal("India have 7 runs for 0 wickets after 0.2 overs (run rate 21.00).", facts["score"]);
         Assert.Equal("Arjun Mehta is the top scorer for India with 4 runs.", facts["topScorer"]);
         Assert.Equal("India's run rate is 21.00 runs per over.", facts["runRate"]);
+        Assert.Equal("India have scored 1 four and 0 sixes.", facts["boundaries"]);
     }
 
     [Fact]
@@ -83,5 +84,29 @@ public sealed class MatchFactBuilderTests
         Assert.Equal(
             "The last recorded delivery was innings 1, over 18, ball 2: 1 run.",
             facts["lastBall"]);
+    }
+
+    [Fact]
+    public void BuildDescribesTheLiveChaseFromStoredInnings()
+    {
+        var match = new Match { HomeTeam = "India", AwayTeam = "Australia" };
+        var balls = new[]
+        {
+            new BallDelivery { Seq = 1, Innings = 1, BatterRuns = 100, LegalDelivery = true },
+            new BallDelivery
+            {
+                Seq = 2,
+                Innings = 2,
+                Over = 11,
+                BallInOver = 1,
+                BatterRuns = 40,
+                LegalDelivery = true
+            }
+        };
+
+        var facts = MatchFactBuilder.Build(match, balls);
+
+        Assert.Contains("Australia need 61 runs", facts["chase"]);
+        Assert.Contains("required rate is 3.08", facts["chase"]);
     }
 }

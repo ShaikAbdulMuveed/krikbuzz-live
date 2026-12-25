@@ -14,8 +14,8 @@ public static class AskMatchQuestionRouter
             "prediction",
             "expected",
             "forecast",
-            "remaining",
-            " left",
+            "overs are remaining",
+            "overs remaining",
             "next over",
             "next innings",
             "winner",
@@ -50,6 +50,31 @@ public static class AskMatchQuestionRouter
             if (ContainsAny(normalized, "run rate", "scoring rate"))
             {
                 keys.Add("runRate");
+            }
+
+            if (ContainsAny(normalized, "target", "required rate", "runs needed", "need to win", "runs to win", "remaining balls", "left to win"))
+            {
+                keys.Add("chase");
+            }
+
+            if (ContainsAny(normalized, "projected", "expected final", "finish on"))
+            {
+                keys.Add("projectedScore");
+            }
+
+            if (ContainsAny(normalized, "top bowler", "best bowler", "most wickets", "leading wicket"))
+            {
+                keys.Add("topBowler");
+            }
+
+            if (ContainsAny(normalized, "boundary", "boundaries", "fours", "sixes"))
+            {
+                keys.Add("boundaries");
+            }
+
+            if (ContainsAny(normalized, "current over", "this over", "runs this over"))
+            {
+                keys.Add("currentOver");
             }
 
             if (ContainsAny(normalized, "last ball", "last delivery", "latest delivery"))

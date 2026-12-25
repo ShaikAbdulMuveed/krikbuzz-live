@@ -29,6 +29,25 @@ public sealed class AskMatchQuestionRouterTests
     }
 
     [Theory]
+    [InlineData("How many runs do they need to win?", "chase")]
+    [InlineData("Who is the top bowler?", "topBowler")]
+    [InlineData("How many fours and sixes?", "boundaries")]
+    [InlineData("What is the projected score?", "projectedScore")]
+    public void FindRelevantFactsRoutesAdditionalStoredQuestions(
+        string question,
+        string expectedKey)
+    {
+        var facts = new Dictionary<string, string>
+        {
+            [expectedKey] = "stored fact"
+        };
+
+        var relevant = AskMatchQuestionRouter.FindRelevantFacts(question, facts);
+
+        Assert.Equal(new[] { expectedKey }, relevant.Keys);
+    }
+
+    [Theory]
     [InlineData("Who will be the top scorer?")]
     [InlineData("How many overs are remaining?")]
     [InlineData("Who will win the match?")]

@@ -2342,6 +2342,48 @@ a:focus-visible {
   flex: 1;
 }
 
+.fan-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0;
+  overflow-x: auto;
+}
+
+.fan-prompt-row > span {
+  flex: 0 0 auto;
+  margin-right: 2px;
+  color: #89958b;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.fan-prompt-row button {
+  min-width: max-content;
+  padding: 6px 8px;
+  border: 1px solid #e0e8dc;
+  border-radius: 99px;
+  background: #f8faf6;
+  color: #526458;
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.fan-prompt-row button:hover:not(:disabled) {
+  border-color: #b8d0aa;
+  background: #eef6e8;
+  color: #326440;
+}
+
+.fan-prompt-row button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
 .send-button {
   display: grid;
   width: 42px;

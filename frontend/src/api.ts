@@ -219,6 +219,10 @@ export interface AskResponse {
   answer: string
 }
 
+export interface AskVoiceResponse extends AskResponse {
+  question: string
+}
+
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},

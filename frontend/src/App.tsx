@@ -4,6 +4,7 @@ import {
   WS_BASE,
   apiRequest,
   type AskResponse,
+  type AskVoiceResponse,
   type AuthResponse,
   type Ball,
   type BowlerFigures,
@@ -455,7 +456,10 @@ function App() {
       SpeechRecognition?: unknown
       webkitSpeechRecognition?: unknown
     }
-    return Boolean(voiceWindow.SpeechRecognition ?? voiceWindow.webkitSpeechRecognition)
+    return Boolean(
+      (Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined')
+      || voiceWindow.SpeechRecognition
+      || voiceWindow.webkitSpeechRecognition)
   })
   const [chatText, setChatText] = useState('')
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
@@ -946,7 +950,103 @@ function App() {
     }
   }
 
-  function startVoiceQuestion() {
+  const voiceRecorderRef = useRef<MediaRecorder | null>(null)
+  const voiceStreamRef = useRef<MediaStream | null>(null)
+
+  async function startVoiceQuestion() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      startBrowserVoiceQuestion()
+      return
+    }
+
+    setAskError('')
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const chunks: Blob[] = []
+      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+      const mimeType = preferredTypes.find((type) => MediaRecorder.isTypeSupported(type))
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
+      voiceStreamRef.current = stream
+      voiceRecorderRef.current = recorder
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data)
+      }
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop())
+        voiceStreamRef.current = null
+        voiceRecorderRef.current = null
+        setVoiceListening(false)
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' })
+        if (blob.size === 0) {
+          setAskError('No audio was recorded. Try again.')
+          return
+        }
+        await submitVoiceQuestion(blob)
+      }
+      recorder.onerror = () => {
+        stream.getTracks().forEach((track) => track.stop())
+        voiceStreamRef.current = null
+        voiceRecorderRef.current = null
+        setVoiceListening(false)
+        setAskError('Voice recording failed. Try again or type your question.')
+      }
+      recorder.start()
+      setVoiceListening(true)
+      window.setTimeout(() => {
+        if (recorder.state === 'recording') recorder.stop()
+      }, 8000)
+    } catch (error) {
+      setVoiceListening(false)
+      if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        setAskError('Microphone access was denied. Allow it in browser settings and try again.')
+      } else {
+        startBrowserVoiceQuestion()
+      }
+    }
+  }
+
+  function stopVoiceQuestion() {
+    const recorder = voiceRecorderRef.current
+    if (recorder?.state === 'recording') recorder.stop()
+  }
+
+  async function submitVoiceQuestion(blob: Blob) {
+    if (!match) return
+    setAskBusy(true)
+    setAskError('')
+    setAnswer('')
+    try {
+      const form = new FormData()
+      form.append('audio', blob, 'question.webm')
+      const response = await fetch(
+        `${API_BASE}/api/matches/${encodeURIComponent(match.id)}/ask/voice`,
+        { method: 'POST', body: form },
+      )
+      const body = await response.json().catch(() => null) as
+        | AskVoiceResponse
+        | { detail?: string; title?: string }
+        | null
+      if (!response.ok) {
+        throw new Error(
+          body && 'detail' in body && typeof body.detail === 'string'
+            ? body.detail
+            : body && 'title' in body && typeof body.title === 'string'
+              ? body.title
+              : `Voice Ask failed (${response.status}).`,
+        )
+      }
+      const voiceResponse = body as AskVoiceResponse
+      setQuestion(voiceResponse.question)
+      setAnswer(voiceResponse.answer)
+    } catch (error) {
+      setAskError(getErrorMessage(error, 'Voice Ask is unavailable.'))
+    } finally {
+      setAskBusy(false)
+    }
+  }
+
+  function startBrowserVoiceQuestion() {
     type VoiceRecognitionResult = {
       0: { transcript: string }
       isFinal: boolean
@@ -1819,6 +1919,13 @@ function App() {
                       </div>
                     )}
                   </div>
+                  <div className="fan-prompt-row" role="group" aria-label="Quick fan reactions">
+                    <span>Quick cheer</span>
+                    <button type="button" disabled={!isFan} onClick={() => setChatText('What a shot! 👏')}>👏 Shot</button>
+                    <button type="button" disabled={!isFan} onClick={() => setChatText('Big wicket! 🔥')}>🔥 Wicket</button>
+                    <button type="button" disabled={!isFan} onClick={() => setChatText(`Come on ${battingTeam}! 💪`)}>💪 Team</button>
+                    <button type="button" disabled={!isFan} onClick={() => setChatText((value) => `${value}${value ? ' ' : ''}🏏`)}>🏏</button>
+                  </div>
                   <form className="chat-form" onSubmit={submitChat}>
                     <label className="sr-only" htmlFor="chat-message">Write a fan chat message</label>
                     <input
@@ -2202,6 +2309,11 @@ function App() {
                 <button type="button" onClick={() => setQuestion('Who is the top scorer?')}>Top scorer</button>
                 <button type="button" onClick={() => setQuestion('What is the current score?')}>Current score</button>
                 <button type="button" onClick={() => setQuestion('What happened on the last ball?')}>Last ball</button>
+                <button type="button" onClick={() => setQuestion('What is the required run rate?')}>Chase equation</button>
+                <button type="button" onClick={() => setQuestion('Who is the top bowler?')}>Top bowler</button>
+                <button type="button" onClick={() => setQuestion('How many boundaries have they hit?')}>Boundaries</button>
+                <button type="button" onClick={() => setQuestion('What is the projected score?')}>Projection</button>
+                <button type="button" onClick={() => setQuestion('How many runs were scored this over?')}>This over</button>
               </div>
               <form className="ask-form" onSubmit={submitQuestion}>
                 <label className="sr-only" htmlFor="match-question">Ask a question about this match</label>
@@ -2218,11 +2330,11 @@ function App() {
                   className={`voice-button ${voiceListening ? 'voice-listening' : ''}`}
                   type="button"
                   aria-label={voiceListening ? 'Listening for your question' : 'Ask using your voice'}
-                  onClick={startVoiceQuestion}
-                  disabled={voiceListening || !voiceSupported}
+                  onClick={() => voiceListening ? stopVoiceQuestion() : void startVoiceQuestion()}
+                  disabled={!voiceSupported || askBusy}
                   title={voiceSupported ? 'Ask using your voice' : 'Voice input is not supported by this browser'}
                 >
-                  {voiceListening ? 'Listening…' : voiceSupported ? 'Voice' : 'Type only'}
+                  {voiceListening ? 'Stop & ask' : 'Voice'}
                 </button>
                 <button className="button button-primary" type="submit" disabled={askBusy || question.trim().length === 0}>
                   {askBusy ? 'Thinking…' : 'Ask'}

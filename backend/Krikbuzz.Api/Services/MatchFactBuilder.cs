@@ -34,6 +34,37 @@ public static class MatchFactBuilder
             .OrderByDescending(player => player.Runs)
             .ThenBy(player => player.Name, StringComparer.Ordinal)
             .FirstOrDefault();
+        var topBowler = inningsBalls
+            .GroupBy(ball => ball.BowlerName)
+            .Select(group => new
+            {
+                Name = group.Key,
+                Wickets = group.Count(ball => ball.Wicket && ball.DismissalType != "runOut"),
+                Runs = group.Sum(ball =>
+                    ball.BatterRuns + (ball.ExtraType is "wide" or "noBall" ? ball.Extras : 0))
+            })
+            .OrderByDescending(bowler => bowler.Wickets)
+            .ThenBy(bowler => bowler.Runs)
+            .ThenBy(bowler => bowler.Name, StringComparer.Ordinal)
+            .FirstOrDefault();
+        var fours = inningsBalls.Count(ball => ball.BatterRuns == 4);
+        var sixes = inningsBalls.Count(ball => ball.BatterRuns == 6);
+        var currentOverBalls = inningsBalls.Where(ball => ball.Over == latestBall?.Over).ToArray();
+        var currentOverRuns = currentOverBalls.Sum(ball => ball.TotalRuns);
+        var projected = scorecard.LegalBalls > 0
+            ? (int)Math.Round(scorecard.Runs * 120d / scorecard.LegalBalls)
+            : 0;
+        var firstInningsRuns = currentInnings % 2 == 0
+            ? orderedBalls
+                .Where(ball => ball.Innings == currentInnings - 1)
+                .Sum(ball => ball.BatterRuns + ball.Extras)
+            : 0;
+        var target = firstInningsRuns + 1;
+        var ballsRemaining = Math.Max(0, 120 - scorecard.LegalBalls);
+        var runsNeeded = Math.Max(0, target - scorecard.Runs);
+        var requiredRate = ballsRemaining == 0
+            ? 0
+            : runsNeeded * 6d / ballsRemaining;
 
         var facts = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -44,6 +75,17 @@ public static class MatchFactBuilder
             ["topScorer"] = topScorer is null
                 ? $"No batter has scored runs for {team} yet."
                 : $"{topScorer.Name} is the top scorer for {team} with {topScorer.Runs} runs.",
+            ["topBowler"] = topBowler is null
+                ? "No bowler has been recorded yet."
+                : $"{topBowler.Name} has {topBowler.Wickets} wicket{(topBowler.Wickets == 1 ? string.Empty : "s")} for {topBowler.Runs} runs.",
+            ["boundaries"] = $"{team} have scored {fours} four{(fours == 1 ? string.Empty : "s")} and {sixes} six{(sixes == 1 ? string.Empty : "es")}.",
+            ["currentOver"] = $"In the current over, {team} have {currentOverRuns} run{(currentOverRuns == 1 ? string.Empty : "s")}.",
+            ["projectedScore"] = scorecard.LegalBalls == 0
+                ? $"A projected score is not available for {team} yet."
+                : $"{team} are projected to finish on {projected} runs at the current rate.",
+            ["chase"] = currentInnings % 2 == 0
+                ? $"{team} need {runsNeeded} runs from {ballsRemaining} balls to reach {target}; the required rate is {requiredRate:0.00}."
+                : $"{team} are batting first, so a chase target is not available yet.",
             ["lastBall"] = FormatLastBall(orderedBalls.LastOrDefault())
         };
 

@@ -41,6 +41,8 @@ builder.Services.AddHttpClient<IAiChatCompletionClient, OpenAiCompatibleChatComp
     client => client.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient<IEmailSender, BrevoEmailSender>(
     client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddHttpClient<GeminiAudioTranscriber>(
+    client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddScoped<EmailOtpService>();
 builder.Services.AddScoped<ChatModerator>();
 builder.Services.AddScoped<AskMatchService>();

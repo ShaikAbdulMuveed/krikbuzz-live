@@ -14,7 +14,7 @@ Krikbuzz Live is a mobile-first cricket match centre built with React + TypeScri
 | Chat persistence, history, rate limit, AI moderation | Implemented and live; public viewers can read bounded history, fans can post, and admins can delete messages |
 | AI commentary and “Ask the match” | Ball-data template commentary appears with each live delivery; an AI batch replaces it after the over when available. Ask the match remains grounded in stored facts |
 | Responsive match-centre UI | Implemented and connected to the API/WebSocket; includes both active batters, current bowler, current/last-over markers, and last-boundary context |
-| PWA and voice Ask | Implemented; service worker caches the score shell/API snapshots and supported browsers can dictate match questions |
+| PWA and voice Ask | Implemented; the PWA caches score snapshots, the browser records voice questions, Gemini transcribes them, and the grounded Ask flow answers them |
 | Redis, push notifications | Not implemented |
 
 This is an in-progress project, not production-ready. The UI and API are deployed as a [Render demo](https://krikbuzz-live-ajc0.onrender.com). Admin bootstrap, Ask, moderation, and commentary provider settings are configured in the deployment environment; secrets are not published in this repository. Redis and push notifications are not implemented. The PWA caches the latest scorecard and delivery snapshot for offline viewing. An isolated [Cloudflare infrastructure spike](https://krikbuzz-live-spike.abdulmuveed.workers.dev) is also public, but it contains only sample balls and health/replay endpoints—not the Krikbuzz Live UI or full API. Do not use real personal data or production credentials.
@@ -129,6 +129,7 @@ The app itself requires Node.js 20.19+; the standalone load-test script requires
 - `POST /api/matches/{id}/chat`
 - `DELETE /api/matches/{id}/chat/{messageId}` (admin role required)
 - `POST /api/matches/{id}/ask`
+- `POST /api/matches/{id}/ask/voice` (multipart `audio`; returns the transcript and grounded answer)
 - `POST /api/matches/{id}/simulate` (admin role required)
 - WebSocket `/ws?matchId=<id>&since=<seq>`
 
@@ -146,7 +147,7 @@ Public fan spectatorship is intentional: display names, points, and moderated ch
 
 ## Validation log
 
-- `dotnet test .\KrikbuzzLive.sln` — passed (118 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, live scorecard details, PostgreSQL URI normalization, bowling figures, batched commentary validation, feature-specific AI provider routing, grounded Ask fallback, chat-deletion fan-out, realtime leaderboard fan-out, branded email templates, strict email validation, dynamic prediction ranges, and prediction market validation.
+- `dotnet test .\KrikbuzzLive.sln` — passed (125 tests), including innings limits, chase calculations, fixture rotation, free-hit restrictions, extras, dismissal outcomes, bowler allocation, live scorecard details, PostgreSQL URI normalization, bowling figures, batched commentary validation, feature-specific AI provider routing, grounded Ask fallback, voice response parsing, expanded stored-match facts, chat-deletion fan-out, realtime leaderboard fan-out, branded email templates, strict email validation, dynamic prediction ranges, and prediction market validation.
 - Local simulator timing check — two consecutive deliveries were persisted 2.79 seconds apart.
 - Local migration check — new bowler, dismissal, completed-run, and free-hit fields loaded from PostgreSQL successfully.
 - Local API integration checks — passed for health, signup/login, fan/admin authorization, sequenced history, admin simulation, prediction creation/duplicate rejection, leaderboard, and WebSocket replay-before-live ordering.
