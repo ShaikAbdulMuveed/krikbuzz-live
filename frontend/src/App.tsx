@@ -348,6 +348,7 @@ function getDeliveryStage(ball: Ball, elapsed: number, durationMs: number): Deli
         kind: 'wicket',
         progress,
       }
+
     }
     if (stageElapsed < 1700) {
       return {
@@ -466,6 +467,48 @@ function formatBallOutcome(ball: Ball): string {
   if (ball.extraType === 'legBye') return `Leg bye · ${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`
   if (ball.totalRuns === 0) return 'Dot ball'
   return `${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`
+}
+
+function DeliveryField({
+  ball,
+  stage,
+  compact = false,
+}: {
+  ball: Ball
+  stage: DeliveryStage
+  compact?: boolean
+}) {
+  const boundary = ball.batterRuns >= 4
+  const eventClass = ball.wicket
+    ? 'field-wicket'
+    : ball.batterRuns === 6
+      ? 'field-six'
+      : boundary
+        ? 'field-four'
+        : ''
+  return (
+    <div
+      className={`mini-field ${eventClass} ${compact ? 'mini-field-compact' : ''}`}
+      aria-hidden="true"
+      data-stage={stage.kind}
+    >
+      <span className="field-ring" />
+      <span className="field-pitch">
+        <span className="field-stumps stumps-top" />
+        <span className="field-stumps stumps-bottom" />
+        <span className="field-batter field-batter-one" />
+        <span className="field-batter field-batter-two" />
+      </span>
+      {!compact && Array.from({ length: 8 }, (_, index) => (
+        <span className={`field-fielder fielder-${index + 1}`} key={index} />
+      ))}
+      <span className="field-bowler" />
+      <span className="field-ball">
+        <span />
+      </span>
+      {boundary && <span className="field-boundary-flash" />}
+    </div>
+  )
 }
 
 function getDeliveryMarkerLabel(delivery: OverSummary['deliveries'][number]): string {
@@ -2125,9 +2168,15 @@ function App() {
                               <span className="delivery-rhythm-time">{latestBall?.over}.{latestBall?.ball}</span>
                             </div>
                             <div className="delivery-rhythm-pitch" aria-hidden="true">
-                              <span className="rhythm-bowler" />
-                              <span className="rhythm-ball" />
-                              <span className="rhythm-batter" />
+                              {latestBall ? (
+                                <DeliveryField ball={latestBall} stage={deliveryStage} />
+                              ) : (
+                                <>
+                                  <span className="rhythm-bowler" />
+                                  <span className="rhythm-ball" />
+                                  <span className="rhythm-batter" />
+                                </>
+                              )}
                               <span
                                 className="delivery-rhythm-progress"
                                 style={{ width: `${deliveryStage.progress * 100}%` }}
@@ -2227,6 +2276,12 @@ function App() {
                   )}
                   {match.situation.result && (
                     <span className="sticky-result">{match.situation.result}</span>
+                  )}
+                  {latestBall && deliveryStage && (
+                    <span className="sticky-field-wrap" title={`${deliveryStage.label}: ${deliveryStage.detail}`}>
+                      <DeliveryField ball={latestBall} stage={deliveryStage} compact />
+                      <span>{deliveryStage.label}</span>
+                    </span>
                   )}
                 </div>
                 <div className="sticky-score-actions">
