@@ -493,6 +493,7 @@ function App() {
   const audioContextRef = useRef<AudioContext | null>(null)
   const matchAlertsEnabledRef = useRef(matchAlertsEnabled)
   const alertTimerRef = useRef<number | null>(null)
+  const announcementTimerRef = useRef<number | null>(null)
   const authDialogRef = useRef<HTMLDivElement>(null)
   const authLauncherRef = useRef<HTMLButtonElement>(null)
   const authNameRef = useRef<HTMLInputElement>(null)
@@ -518,6 +519,8 @@ function App() {
 
   useEffect(() => () => {
     if (alertTimerRef.current !== null) window.clearTimeout(alertTimerRef.current)
+    if (announcementTimerRef.current !== null) window.clearTimeout(announcementTimerRef.current)
+    window.speechSynthesis?.cancel()
     void audioContextRef.current?.close()
   }, [])
 
@@ -863,7 +866,11 @@ function App() {
 
   async function toggleMatchAlerts() {
     if (matchAlertsEnabled) {
+      matchAlertsEnabledRef.current = false
       setMatchAlertsEnabled(false)
+      if (alertTimerRef.current !== null) window.clearTimeout(alertTimerRef.current)
+      if (announcementTimerRef.current !== null) window.clearTimeout(announcementTimerRef.current)
+      setLiveAlert(null)
       window.speechSynthesis?.cancel()
       return
     }
@@ -882,8 +889,8 @@ function App() {
     if ('Notification' in window && Notification.permission === 'default') {
       await Notification.requestPermission()
     }
-    setMatchAlertsEnabled(true)
     matchAlertsEnabledRef.current = true
+    setMatchAlertsEnabled(true)
   }
 
   function notifyLiveBall(ball: Ball) {
@@ -891,10 +898,14 @@ function App() {
     const kind = ball.wicket ? 'wicket' : ball.batterRuns >= 4 ? 'boundary' : null
     if (!kind) return
 
-    const title = kind === 'wicket' ? 'Wicket!' : ball.batterRuns === 6 ? 'Six!' : 'Four!'
+    const title = kind === 'wicket'
+      ? `Wicket! ${ball.bowlerName}`
+      : ball.batterRuns === 6
+        ? `Six by ${ball.batterName}!`
+        : `Four by ${ball.batterName}!`
     const message = kind === 'wicket'
-      ? `${ball.dismissedBatterName ?? ball.batterName} is out · ${ball.over}.${ball.ball}`
-      : `${ball.batterName} scores ${ball.batterRuns} · ${ball.over}.${ball.ball}`
+      ? `${ball.bowlerName} takes the wicket of ${ball.dismissedBatterName ?? ball.batterName}${ball.dismissalType ? ` (${formatDismissalType(ball.dismissalType)})` : ''}`
+      : `${ball.batterRuns} runs for ${ball.batterName} · ${ball.over}.${ball.ball}`
     setLiveAlert({
       kind,
       headline: kind === 'wicket'
@@ -910,7 +921,11 @@ function App() {
     playAlertSound(kind)
     announceLiveAlert(ball, kind)
     navigator.vibrate?.(kind === 'wicket' ? [120, 70, 180] : [90, 50, 90])
-    if ('Notification' in window && Notification.permission === 'granted') {
+    if (
+      'Notification' in window
+      && Notification.permission === 'granted'
+      && document.visibilityState === 'hidden'
+    ) {
       new Notification(`${title} · Krikbuzz Live`, {
         body: message,
         tag: `krikbuzz-${ball.seq}`,
@@ -925,31 +940,95 @@ function App() {
   function playAlertSound(kind: MatchAlert['kind']) {
     const context = audioContextRef.current
     if (!context || context.state !== 'running') return
-    const notes = kind === 'wicket'
-      ? [523, 392, 294, 196]
-      : [523, 659, 784, 1047]
-    notes.forEach((frequency, index) => {
-      const start = context.currentTime + index * 0.13
-      const oscillator = context.createOscillator()
-      const gain = context.createGain()
-      oscillator.type = kind === 'wicket' ? 'sawtooth' : 'triangle'
-      oscillator.frequency.setValueAtTime(frequency, start)
-      gain.gain.setValueAtTime(0.0001, start)
-      gain.gain.exponentialRampToValueAtTime(0.32, start + 0.015)
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.2)
-      oscillator.connect(gain)
-      gain.connect(context.destination)
-      oscillator.start(start)
-      oscillator.stop(start + 0.22)
+    const master = context.createGain()
+    const compressor = context.createDynamicsCompressor()
+    master.gain.value = 0.68
+    master.connect(compressor)
+    compressor.connect(context.destination)
+
+    const chord = kind === 'wicket'
+      ? [146.83, 174.61, 220]
+      : [261.63, 329.63, 392, 523.25]
+    chord.forEach((frequency, index) => {
+      playAlertTone(context, master, frequency, index * 0.075, 0.26, 'sawtooth', 0.18)
     })
+
+    const fanfare = kind === 'wicket'
+      ? [220, 164.81, 123.47, 164.81]
+      : [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5]
+    fanfare.forEach((frequency, index) => {
+      playAlertTone(
+        context,
+        master,
+        frequency,
+        0.14 + index * (kind === 'wicket' ? 0.16 : 0.1),
+        kind === 'wicket' ? 0.28 : 0.2,
+        kind === 'wicket' ? 'square' : 'triangle',
+        kind === 'wicket' ? 0.16 : 0.22,
+      )
+    })
+
+    for (let index = 0; index < 3; index += 1) {
+      playCrowdHit(context, master, index * 0.19)
+    }
+  }
+
+  function playAlertTone(
+    context: AudioContext,
+    destination: AudioNode,
+    frequency: number,
+    delay: number,
+    duration: number,
+    type: OscillatorType,
+    volume: number,
+  ) {
+    const start = context.currentTime + delay
+    const oscillator = context.createOscillator()
+    const gain = context.createGain()
+    oscillator.type = type
+    oscillator.frequency.setValueAtTime(frequency, start)
+    gain.gain.setValueAtTime(0.0001, start)
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.018)
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
+    oscillator.connect(gain)
+    gain.connect(destination)
+    oscillator.start(start)
+    oscillator.stop(start + duration + 0.03)
+  }
+
+  function playCrowdHit(context: AudioContext, destination: AudioNode, delay: number) {
+    const sampleCount = Math.floor(context.sampleRate * 0.12)
+    const buffer = context.createBuffer(1, sampleCount, context.sampleRate)
+    const samples = buffer.getChannelData(0)
+    for (let index = 0; index < sampleCount; index += 1) {
+      samples[index] = (Math.random() * 2 - 1) * (1 - index / sampleCount)
+    }
+    const source = context.createBufferSource()
+    const filter = context.createBiquadFilter()
+    const gain = context.createGain()
+    const start = context.currentTime + delay
+    filter.type = 'bandpass'
+    filter.frequency.value = 1150
+    filter.Q.value = 0.7
+    gain.gain.setValueAtTime(0.0001, start)
+    gain.gain.exponentialRampToValueAtTime(0.16, start + 0.008)
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12)
+    source.buffer = buffer
+    source.connect(filter)
+    filter.connect(gain)
+    gain.connect(destination)
+    source.start(start)
   }
 
   function announceLiveAlert(ball: Ball, kind: MatchAlert['kind']) {
     if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return
     const text = kind === 'wicket'
-      ? `Wicket. ${ball.dismissedBatterName ?? ball.batterName} is out.`
-      : `${ball.batterRuns === 6 ? 'That is a six' : 'Four runs'}. ${ball.batterName}!`
-    window.setTimeout(() => {
+      ? ball.dismissalType === 'runOut'
+        ? `Wicket! ${ball.dismissedBatterName ?? ball.batterName} is run out!`
+        : `Wicket! ${ball.bowlerName} ${formatDismissalType(ball.dismissalType ?? 'wicket').toLowerCase()} ${ball.dismissedBatterName ?? ball.batterName}!`
+      : `${ball.batterRuns === 6 ? 'That is a massive six' : 'Four runs'} by ${ball.batterName}! What a shot!`
+    if (announcementTimerRef.current !== null) window.clearTimeout(announcementTimerRef.current)
+    announcementTimerRef.current = window.setTimeout(() => {
       if (!matchAlertsEnabledRef.current) return
       window.speechSynthesis.cancel()
       const utterance = new SpeechSynthesisUtterance(text)
@@ -958,11 +1037,12 @@ function App() {
         ?? voices.find((voice) => voice.lang.toLowerCase().startsWith('en'))
         ?? null
       utterance.lang = utterance.voice?.lang ?? 'en-IN'
-      utterance.rate = 0.92
-      utterance.pitch = kind === 'wicket' ? 0.78 : 1.12
+      utterance.rate = 0.88
+      utterance.pitch = kind === 'wicket' ? 0.82 : 1.18
       utterance.volume = 1
       window.speechSynthesis.speak(utterance)
-    }, 650)
+      announcementTimerRef.current = null
+    }, 850)
   }
 
   async function confirmSignup(event: FormEvent<HTMLFormElement>) {
