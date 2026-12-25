@@ -466,6 +466,11 @@ function App() {
   const [chatBusy, setChatBusy] = useState(false)
   const [chatError, setChatError] = useState('')
   const [askOpen, setAskOpen] = useState(false)
+  const [readAnswersAloud, setReadAnswersAloud] = useState(() => (
+    localStorage.getItem('krikbuzz.readAnswersAloud') !== 'false'
+  ))
+  const [answerSpeaking, setAnswerSpeaking] = useState(false)
+  const speechSupported = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window
   const [showStickyScorebar, setShowStickyScorebar] = useState(false)
   const lastSeqRef = useRef(0)
   const scoredSeqRef = useRef(0)
@@ -931,7 +936,52 @@ function App() {
     await askQuestionText(question)
   }
 
-  async function askQuestionText(questionText: string) {
+  function speakAnswer(text: string) {
+    if (!speechSupported || !text.trim()) return
+
+    window.speechSynthesis.cancel()
+    const utterance = new SpeechSynthesisUtterance(text)
+    const voices = window.speechSynthesis.getVoices()
+    utterance.voice = voices.find((voice) => voice.lang.toLowerCase() === 'en-in')
+      ?? voices.find((voice) => voice.lang.toLowerCase().startsWith('en'))
+      ?? null
+    utterance.lang = utterance.voice?.lang ?? 'en-IN'
+    utterance.rate = 1
+    utterance.pitch = 1
+    utterance.onstart = () => setAnswerSpeaking(true)
+    utterance.onend = () => setAnswerSpeaking(false)
+    utterance.onerror = () => setAnswerSpeaking(false)
+    window.speechSynthesis.speak(utterance)
+  }
+
+  function toggleAnswerSpeech() {
+    if (!answer || !speechSupported) return
+    if (answerSpeaking) {
+      window.speechSynthesis.cancel()
+      setAnswerSpeaking(false)
+      return
+    }
+    speakAnswer(answer)
+  }
+
+  function toggleReadAloud() {
+    setReadAnswersAloud((enabled) => {
+      localStorage.setItem('krikbuzz.readAnswersAloud', String(!enabled))
+      if (enabled) {
+        window.speechSynthesis?.cancel()
+        setAnswerSpeaking(false)
+      }
+      return !enabled
+    })
+  }
+
+  function closeAsk() {
+    if (speechSupported) window.speechSynthesis.cancel()
+    setAnswerSpeaking(false)
+    setAskOpen(false)
+  }
+
+  async function askQuestionText(questionText: string, fromVoice = false) {
     if (!match || questionText.trim().length === 0) return
 
     setAskBusy(true)
@@ -943,6 +993,7 @@ function App() {
         { method: 'POST', body: JSON.stringify({ question: questionText.trim() }) },
       )
       setAnswer(response.answer)
+      if (fromVoice && readAnswersAloud) speakAnswer(response.answer)
     } catch (error) {
       setAskError(getErrorMessage(error, 'Ask the match is unavailable.'))
     } finally {
@@ -1039,6 +1090,7 @@ function App() {
       const voiceResponse = body as AskVoiceResponse
       setQuestion(voiceResponse.question)
       setAnswer(voiceResponse.answer)
+      if (readAnswersAloud) speakAnswer(voiceResponse.answer)
     } catch (error) {
       setAskError(getErrorMessage(error, 'Voice Ask is unavailable.'))
     } finally {
@@ -1099,7 +1151,7 @@ function App() {
       const transcript = result?.[0]?.transcript?.trim()
       if (transcript) {
         setQuestion(transcript)
-        void askQuestionText(transcript)
+        void askQuestionText(transcript, true)
       }
     }
     recognition.start()
@@ -2285,7 +2337,7 @@ function App() {
               aria-modal="false"
               aria-labelledby="ask-heading"
               onKeyDown={(event) => {
-                if (event.key === 'Escape') setAskOpen(false)
+                if (event.key === 'Escape') closeAsk()
               }}
             >
               <div className="ask-heading">
@@ -2299,7 +2351,7 @@ function App() {
                   className="ask-close"
                   type="button"
                   aria-label="Close Ask the match"
-                  onClick={() => setAskOpen(false)}
+                  onClick={closeAsk}
                 >
                   ×
                 </button>
@@ -2314,6 +2366,10 @@ function App() {
                 <button type="button" onClick={() => setQuestion('How many boundaries have they hit?')}>Boundaries</button>
                 <button type="button" onClick={() => setQuestion('What is the projected score?')}>Projection</button>
                 <button type="button" onClick={() => setQuestion('How many runs were scored this over?')}>This over</button>
+                <button type="button" onClick={() => setQuestion('How do predictions work?')}>Prediction rules</button>
+                <button type="button" onClick={() => setQuestion('How do leaderboard points work?')}>Leaderboard</button>
+                <button type="button" onClick={() => setQuestion('What is the fan chat limit?')}>Fan chat rules</button>
+                <button type="button" onClick={() => setQuestion('What can I ask you?')}>What can I ask?</button>
               </div>
               <form className="ask-form" onSubmit={submitQuestion}>
                 <label className="sr-only" htmlFor="match-question">Ask a question about this match</label>
@@ -2340,7 +2396,31 @@ function App() {
                   {askBusy ? 'Thinking…' : 'Ask'}
                 </button>
               </form>
-              {answer && <p className="answer-card" role="status">{answer}</p>}
+              {speechSupported && (
+                <label className="read-aloud-option">
+                  <input
+                    type="checkbox"
+                    checked={readAnswersAloud}
+                    onChange={toggleReadAloud}
+                  />
+                  Read voice answers aloud
+                </label>
+              )}
+              {answer && (
+                <div className="answer-card answer-card-with-action" role="status">
+                  <p>{answer}</p>
+                  {speechSupported && (
+                    <button
+                      className="answer-speak-button"
+                      type="button"
+                      onClick={toggleAnswerSpeech}
+                      aria-label={answerSpeaking ? 'Stop reading answer' : 'Read answer aloud'}
+                    >
+                      {answerSpeaking ? 'Stop reading' : 'Read aloud'}
+                    </button>
+                  )}
+                </div>
+              )}
               {askError && <p className="inline-error" role="alert">{askError}</p>}
             </section>
           ) : (

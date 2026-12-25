@@ -109,4 +109,16 @@ public sealed class MatchFactBuilderTests
         Assert.Contains("Australia need 61 runs", facts["chase"]);
         Assert.Contains("required rate is 3.08", facts["chase"]);
     }
+
+    [Fact]
+    public void BuildIncludesGroundedFanHelpFacts()
+    {
+        var facts = MatchFactBuilder.Build(
+            new Match { HomeTeam = "India", AwayTeam = "Australia" },
+            []);
+
+        Assert.Contains("exact bucket earns 10 points", facts["predictionRules"]);
+        Assert.Contains("up to 5 messages in 10 seconds", facts["chatRules"]);
+        Assert.Contains("email-verified", facts["accountRules"]);
+    }
 }

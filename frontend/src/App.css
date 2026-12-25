@@ -1378,6 +1378,48 @@ main {
   color: #2f6539;
 }
 
+.read-aloud-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #617166;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.read-aloud-option input {
+  accent-color: #4c7d4c;
+}
+
+.answer-card-with-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.answer-card-with-action p {
+  flex: 1;
+  margin: 0;
+}
+
+.answer-speak-button {
+  flex: 0 0 auto;
+  padding: 7px 9px;
+  border: 1px solid #cfe0c7;
+  border-radius: 9px;
+  background: #fff;
+  color: #466d49;
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.answer-speak-button:hover {
+  background: #f1f7ec;
+}
+
 @keyframes voice-pulse {
   50% {
     box-shadow: 0 0 0 4px rgb(95 137 79 / 14%);

@@ -17,7 +17,7 @@ public sealed class AskMatchService(
         "Otherwise return {\"fact\":null}. Never create, calculate, or return an answer or any other key.";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const string Refusal =
-        "I can only answer questions supported by this match's stored score, chase, batters, bowlers, milestones, overs, boundaries, rates, and last delivery.";
+        "I can only answer questions supported by this match's stored score, chase, batters, bowlers, milestones, overs, boundaries, rates, last delivery, or Krikbuzz prediction, leaderboard, chat, and account rules.";
 
     public async Task<AskMatchResponse?> AskAsync(
         string matchId,

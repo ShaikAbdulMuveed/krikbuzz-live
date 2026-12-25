@@ -29,6 +29,27 @@ public sealed class AskMatchQuestionRouterTests
     }
 
     [Theory]
+    [InlineData("How do predictions work?", "predictionRules")]
+    [InlineData("When do predictions lock?", "predictionRules")]
+    [InlineData("How do leaderboard points work?", "leaderboardRules")]
+    [InlineData("What is the fan chat limit?", "chatRules")]
+    [InlineData("Why can't I post without signing in?", "accountRules")]
+    [InlineData("What questions can I ask?", "askHelp")]
+    public void FindRelevantFactsRoutesGroundedKrikbuzzHelpQuestions(
+        string question,
+        string expectedKey)
+    {
+        var facts = new Dictionary<string, string>
+        {
+            [expectedKey] = "grounded app help"
+        };
+
+        var relevant = AskMatchQuestionRouter.FindRelevantFacts(question, facts);
+
+        Assert.Equal(new[] { expectedKey }, relevant.Keys);
+    }
+
+    [Theory]
     [InlineData("How many runs do they need to win?", "chase")]
     [InlineData("Who is the top bowler?", "topBowler")]
     [InlineData("How many fours and sixes?", "boundaries")]
