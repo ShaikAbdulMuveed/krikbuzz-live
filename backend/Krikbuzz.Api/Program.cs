@@ -37,7 +37,6 @@ builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 builder.Services.AddSingleton<DemoMatchSimulator>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<DemoMatchSimulator>());
-builder.Services.AddHostedService<CinematicDemoMatchSimulator>();
 builder.Services.AddHttpClient<IAiChatCompletionClient, OpenAiCompatibleChatCompletionClient>(
     client => client.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient<IEmailSender, BrevoEmailSender>(
@@ -150,19 +149,6 @@ await using (var scope = app.Services.CreateAsyncScope())
         });
         await db.SaveChangesAsync();
     }
-    if (!await db.Matches.AnyAsync(match => match.Id == CinematicDemoMatchSimulator.MatchId))
-    {
-        db.Matches.Add(new Match
-        {
-            Id = CinematicDemoMatchSimulator.MatchId,
-            HomeTeam = "India",
-            AwayTeam = "Australia",
-            Status = "live",
-            CreatedAtUtc = DateTimeOffset.UtcNow
-        });
-        await db.SaveChangesAsync();
-    }
-
     var adminEmail = builder.Configuration["BootstrapAdmin:Email"];
     var adminPassword = builder.Configuration["BootstrapAdmin:Password"];
     if (string.IsNullOrWhiteSpace(adminEmail) != string.IsNullOrWhiteSpace(adminPassword))

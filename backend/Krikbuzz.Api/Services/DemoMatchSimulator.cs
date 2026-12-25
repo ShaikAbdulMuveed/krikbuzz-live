@@ -23,12 +23,7 @@ public sealed class DemoMatchSimulator(
         }
     }
 
-    public Task<BallResponse> SimulateNextBallAsync(CancellationToken cancellationToken)
-        => SimulateNextBallAsync(MatchId, cancellationToken);
-
-    public async Task<BallResponse> SimulateNextBallAsync(
-        string matchId,
-        CancellationToken cancellationToken)
+    public async Task<BallResponse> SimulateNextBallAsync(CancellationToken cancellationToken)
     {
         await _simulationLock.WaitAsync(cancellationToken);
         try
@@ -36,38 +31,38 @@ public sealed class DemoMatchSimulator(
             await using var scope = scopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<MatchDbContext>();
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            var match = await db.LockMatchAsync(matchId, cancellationToken);
+            var match = await db.LockMatchAsync(MatchId, cancellationToken);
             if (match is null)
             {
-                throw new InvalidOperationException($"The demo match '{matchId}' does not exist.");
+                throw new InvalidOperationException($"The demo match '{MatchId}' does not exist.");
             }
 
             var previous = await db.Balls.AsNoTracking()
-                .Where(ball => ball.MatchId == matchId)
+                .Where(ball => ball.MatchId == MatchId)
                 .OrderByDescending(ball => ball.Seq)
                 .FirstOrDefaultAsync(cancellationToken);
 
             var wicketsFallen = previous is null
                 ? 0
                 : await db.Balls.CountAsync(
-                    ball => ball.MatchId == matchId
+                    ball => ball.MatchId == MatchId
                         && ball.Innings == previous.Innings
                         && ball.Wicket,
                     cancellationToken);
             var previousInningsRuns = previous is null
                 ? 0
                 : await db.Balls.AsNoTracking()
-                    .Where(ball => ball.MatchId == matchId && ball.Innings == previous.Innings)
+                    .Where(ball => ball.MatchId == MatchId && ball.Innings == previous.Innings)
                     .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken);
             int? previousTarget = previous is not null && previous.Innings % 2 == 0
                 ? await db.Balls.AsNoTracking()
-                    .Where(ball => ball.MatchId == matchId && ball.Innings == previous.Innings - 1)
+                    .Where(ball => ball.MatchId == MatchId && ball.Innings == previous.Innings - 1)
                     .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken) + 1
                 : null;
             var state = GetNextDeliveryState(previous, wicketsFallen, previousInningsRuns, previousTarget);
             int? target = state.Innings % 2 == 0
                 ? await db.Balls.AsNoTracking()
-                    .Where(ball => ball.MatchId == matchId && ball.Innings == state.Innings - 1)
+                    .Where(ball => ball.MatchId == MatchId && ball.Innings == state.Innings - 1)
                     .SumAsync(ball => ball.BatterRuns + ball.Extras, cancellationToken) + 1
                 : null;
             var fixture = DemoFixtureSchedule.ForInnings(state.Innings);
@@ -92,7 +87,7 @@ public sealed class DemoMatchSimulator(
                 : null;
             var ball = new BallDelivery
             {
-                MatchId = matchId,
+                MatchId = MatchId,
                 Seq = (previous?.Seq ?? 0) + 1,
                 HomeTeam = match.HomeTeam,
                 AwayTeam = match.AwayTeam,
@@ -165,18 +160,18 @@ public sealed class DemoMatchSimulator(
 
             await transaction.CommitAsync(cancellationToken);
             var response = BallResponse.From(ball);
-            fanout.Publish(matchId, response, lastCompletedOver, liveDetails);
+            fanout.Publish(MatchId, response, lastCompletedOver, liveDetails);
             if (scoredPredictions)
             {
-                var leaderboard = await LeaderboardQuery.LoadAsync(db, matchId, cancellationToken);
+                var leaderboard = await LeaderboardQuery.LoadAsync(db, MatchId, cancellationToken);
                 fanout.PublishLeaderboard(
-                    matchId,
+                    MatchId,
                     new LeaderboardSocketMessage("leaderboard", leaderboard));
             }
             logger.LogInformation(
                 "Simulated ball {Seq} for {MatchId}: innings {Innings}, over {Over}.{Ball}",
                 ball.Seq,
-                matchId,
+                MatchId,
                 ball.Innings,
                 ball.Over,
                 ball.BallInOver);

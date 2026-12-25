@@ -1020,6 +1020,31 @@ main {
   overflow: hidden;
 }
 
+.pace-fast .delivery-rhythm {
+  padding: 9px 10px;
+}
+
+.pace-fast .delivery-rhythm-pitch {
+  height: 70px;
+}
+
+.pace-fast .mini-field {
+  max-width: 340px;
+  margin: 0 auto;
+}
+
+.pace-cinematic .delivery-rhythm {
+  box-shadow: inset 0 0 30px rgb(95 154 65 / 8%);
+}
+
+.pace-cinematic .delivery-rhythm-pitch {
+  height: 138px;
+}
+
+.pace-cinematic .field-ball > span {
+  border-top-color: rgb(255 255 255 / 82%);
+}
+
 .delivery-rhythm-copy {
   display: flex;
   align-items: center;

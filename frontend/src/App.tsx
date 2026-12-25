@@ -702,8 +702,8 @@ function App() {
   const lastCompletedOver = match?.lastCompletedOver ?? null
   const isFan = auth?.user.role === 'fan'
   const activeMarket = predictionMarkets.find((market) => market.id === activeMarketId)
-  const activeMatchId = deliveryPace === 'cinematic' ? 'demo-cinematic' : 'demo'
-  const deliveryStageDuration = deliveryPace === 'cinematic' ? 18000 : 2800
+  const activeMatchId = 'demo'
+  const deliveryStageDuration = 2800
   const isAdmin = auth?.user.role === 'admin'
   const battingTeam = match
     ? (match.scorecard.innings % 2 === 1 ? match.homeTeam : match.awayTeam)
@@ -1968,7 +1968,7 @@ function App() {
   const recentBalls = [...balls].reverse().slice(0, 10)
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell pace-${deliveryPace}`}>
       <header className="topbar">
         <a className="brand" href="#top" aria-label="Krikbuzz Live home">
           <span className="brand-mark" aria-hidden="true">K</span>
@@ -2100,7 +2100,7 @@ function App() {
               <div className="hero-topline">
                 <span className="live-tag"><span className="live-dot" /> LIVE</span>
                 <span className="match-label">
-                  KRIKBUZZ T20 DEMO · {deliveryPace === 'cinematic' ? 'CINEMATIC 15–25S' : 'FAST 2.8S'}
+                  KRIKBUZZ T20 DEMO · {deliveryPace === 'cinematic' ? 'CINEMATIC VIEW' : 'FAST VIEW'}
                 </span>
                 <span className={`connection-pill connection-${connection}`}>
                   <span className="connection-dot" />
@@ -2131,8 +2131,8 @@ function App() {
                   <h1 id="match-heading">{match.homeTeam}<span> vs </span>{match.awayTeam}</h1>
                   <p className="hero-subtitle">
                     {deliveryPace === 'cinematic'
-                      ? 'A realistic 15–25 second delivery cycle, live from a separate demo match.'
-                      : 'A fast 2.8-second evaluator demo, live ball by ball.'}
+                      ? 'A richer ball-by-ball presentation of the same live match.'
+                      : 'Compact live updates from the same match, ball by ball.'}
                   </p>
                 </div>
                 <div className="scoreboard" ref={scorecardRef}>
@@ -3280,8 +3280,8 @@ function App() {
         </a>
         <span>
           Made for every ball. {deliveryPace === 'cinematic'
-            ? 'Cinematic demo: 15–25 seconds between deliveries.'
-            : 'Fast demo: 2.8 seconds between deliveries.'}
+            ? 'Cinematic view: richer delivery presentation.'
+            : 'Fast view: compact 2.8-second live updates.'}
         </span>
         <a href={`${API_BASE}/api/health`} target="_blank" rel="noreferrer">API status</a>
       </footer>
