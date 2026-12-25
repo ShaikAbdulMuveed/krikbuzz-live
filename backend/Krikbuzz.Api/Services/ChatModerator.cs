@@ -52,7 +52,7 @@ public sealed class ChatModerator(
                 model,
                 "Moderate the user's cricket chat message. Block harassment, hate, threats, and explicit abuse. Return only JSON: {\"allowed\":true} or {\"allowed\":false}.",
                 text,
-                jsonMode: true,
+                jsonMode: false,
                 cancellationToken);
         }
         catch (AiProviderException exception)
