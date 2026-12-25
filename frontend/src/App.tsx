@@ -866,12 +866,7 @@ function App() {
 
   async function toggleMatchAlerts() {
     if (matchAlertsEnabled) {
-      matchAlertsEnabledRef.current = false
-      setMatchAlertsEnabled(false)
-      if (alertTimerRef.current !== null) window.clearTimeout(alertTimerRef.current)
-      if (announcementTimerRef.current !== null) window.clearTimeout(announcementTimerRef.current)
-      setLiveAlert(null)
-      window.speechSynthesis?.cancel()
+      disableMatchAlerts()
       return
     }
 
@@ -891,6 +886,17 @@ function App() {
     }
     matchAlertsEnabledRef.current = true
     setMatchAlertsEnabled(true)
+  }
+
+  function disableMatchAlerts() {
+    matchAlertsEnabledRef.current = false
+    setMatchAlertsEnabled(false)
+    if (alertTimerRef.current !== null) window.clearTimeout(alertTimerRef.current)
+    if (announcementTimerRef.current !== null) window.clearTimeout(announcementTimerRef.current)
+    alertTimerRef.current = null
+    announcementTimerRef.current = null
+    setLiveAlert(null)
+    window.speechSynthesis?.cancel()
   }
 
   function notifyLiveBall(ball: Ball) {
@@ -1460,6 +1466,7 @@ function App() {
   }
 
   function signOut() {
+    disableMatchAlerts()
     sessionStorage.removeItem(authStorageKey)
     setAuth(null)
     setAuthMessage('')
@@ -1668,16 +1675,6 @@ function App() {
           <a href="#predictions">Predictions</a>
           <a href="#fan-zone">Fan zone</a>
         </nav>
-        <button
-          className={`match-alert-toggle ${matchAlertsEnabled ? 'alerts-enabled' : ''}`}
-          type="button"
-          aria-pressed={matchAlertsEnabled}
-          title={matchAlertsEnabled ? 'Turn off wicket and boundary alerts' : 'Enable wicket and boundary sound alerts'}
-          onClick={() => void toggleMatchAlerts()}
-        >
-          <span aria-hidden="true">{matchAlertsEnabled ? '♪' : '♩'}</span>
-          {matchAlertsEnabled ? 'Alerts on' : 'Match alerts'}
-        </button>
         <div className="account-nav" ref={profileMenuRef}>
           <button
             ref={authLauncherRef}
@@ -1718,6 +1715,21 @@ function App() {
               <button type="button" role="menuitem" onClick={() => document.getElementById('fan-zone')?.scrollIntoView({ behavior: 'smooth' })}>
                 Fan chat
               </button>
+              <button
+                className={`profile-alert-control ${matchAlertsEnabled ? 'profile-alerts-on' : ''}`}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={matchAlertsEnabled}
+                onClick={() => void toggleMatchAlerts()}
+              >
+                <span className="profile-alert-copy">
+                  <strong>Match alerts</strong>
+                  <small>Sound, announcement and celebration effects</small>
+                </span>
+                <span className="profile-alert-switch" aria-hidden="true">
+                  <span />
+                </span>
+              </button>
               <button className="profile-signout" type="button" role="menuitem" onClick={signOut}>
                 Sign out
               </button>
@@ -1726,7 +1738,15 @@ function App() {
         </div>
       </header>
       {liveAlert && (
-        <div className={`live-match-alert alert-${liveAlert.kind}`} role="status" aria-live="assertive">
+        <div
+          className={`live-match-alert alert-${liveAlert.kind} ${
+            liveAlert.kind === 'boundary'
+              ? liveAlert.headline.startsWith('SIX') ? 'alert-six' : 'alert-four'
+              : ''
+          }`}
+          role="status"
+          aria-live="assertive"
+        >
           <div className="alert-backdrop" aria-hidden="true" />
           <div className="alert-card">
             <div className="alert-particles" aria-hidden="true">
