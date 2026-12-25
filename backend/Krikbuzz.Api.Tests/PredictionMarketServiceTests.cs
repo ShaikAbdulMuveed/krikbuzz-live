@@ -38,4 +38,26 @@ public sealed class PredictionMarketServiceTests
         Assert.Matches(@"^\d+-\d+$", ranges[2]);
         Assert.Matches(@"^\d+\+$", ranges[3]);
     }
+
+    [Theory]
+    [InlineData(29, false)]
+    [InlineData(30, true)]
+    [InlineData(53, false)]
+    [InlineData(54, true)]
+    [InlineData(83, false)]
+    [InlineData(84, true)]
+    [InlineData(113, false)]
+    [InlineData(114, true)]
+    public void MilestoneMarketsLockWhenTheirTargetOverStarts(int legalBalls, bool expected)
+    {
+        var targetOver = legalBalls switch
+        {
+            < 36 => 6,
+            < 60 => 10,
+            < 90 => 15,
+            _ => 20
+        };
+
+        Assert.Equal(expected, PredictionMarketService.HasTargetOverStarted(legalBalls, targetOver));
+    }
 }

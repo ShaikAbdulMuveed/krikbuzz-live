@@ -718,6 +718,13 @@ function App() {
   const lastCompletedOver = match?.lastCompletedOver ?? null
   const isFan = auth?.user.role === 'fan'
   const activeMarket = predictionMarkets.find((market) => market.id === activeMarketId)
+  const activeMarketPrediction = activeMarket
+    ? predictionHistory.find((item) =>
+      item.market === activeMarket.id
+      && item.innings === activeMarket.inns
+      && item.over === activeMarket.lockAtOver)
+    : undefined
+  const activeMarketLocked = Boolean(activeMarket?.locked || activeMarketPrediction)
   const activeMatchId = 'demo'
   const deliveryStageDuration = 2800
   const isAdmin = auth?.user.role === 'admin'
@@ -1080,7 +1087,26 @@ function App() {
       active = false
       window.clearInterval(interval)
     }
-  }, [matchId])
+  }, [latestBall?.innings, latestBall?.over, matchId])
+
+  useEffect(() => {
+    if (!matchId || !auth?.token || !isFan) return
+    let active = true
+    void apiRequest<PredictionResponse[]>(
+      `/api/matches/${encodeURIComponent(matchId)}/predictions`,
+      {},
+      auth.token,
+    ).then((history) => {
+      if (active) setPredictionHistory(history)
+    }).catch((error) => {
+      if (active) {
+        setPredictionHistoryError(getErrorMessage(error, 'Could not load your prediction locks.'))
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [auth?.token, isFan, matchId])
 
   useEffect(() => {
     if (!matchId) return
@@ -1439,7 +1465,7 @@ function App() {
 
   async function submitPrediction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!match || !auth || !isFan || !activeMarket || activeMarket.locked) return
+    if (!match || !auth || !isFan || !activeMarket || activeMarketLocked) return
     const selection = activeMarket.id === 'next-over' ? bucket : marketSelection
     if (!selection) return
 
@@ -2556,6 +2582,10 @@ function App() {
                     >
                       {market.label}
                       {market.locked && <span>Locked</span>}
+                      {!market.locked && predictionHistory.some((item) =>
+                        item.market === market.id
+                        && item.innings === market.inns
+                        && item.over === market.lockAtOver) && <span>Your call</span>}
                     </button>
                   ))}
                 </div>
@@ -2568,7 +2598,7 @@ function App() {
                   </div>
                 )}
                 <form onSubmit={submitPrediction}>
-                  <fieldset className="market-options" disabled={!isFan || predictionBusy || !activeMarket || activeMarket.locked}>
+                  <fieldset className="market-options" disabled={!isFan || predictionBusy || !activeMarket || activeMarketLocked}>
                     <legend className="sr-only">Choose your prediction</legend>
                     {(activeMarket?.options ?? []).map((option) => (
                       <button
@@ -2592,12 +2622,23 @@ function App() {
                   <button
                     className="button button-primary button-full"
                     type="submit"
-                    disabled={!isFan || predictionBusy || !activeMarket || activeMarket.locked}
+                    disabled={!isFan || predictionBusy || !activeMarket || activeMarketLocked}
                   >
-                    {predictionBusy ? 'Submitting…' : activeMarket?.locked ? 'Market locked' : 'Lock in prediction'}
+                    {predictionBusy
+                      ? 'Submitting…'
+                      : activeMarketPrediction
+                        ? 'Your call is locked'
+                        : activeMarket?.locked
+                          ? 'Market locked'
+                          : 'Lock in prediction'}
                   </button>
                 </form>
                 {!isFan && <p className="helper-copy">Sign in as a fan to make your call.</p>}
+                {isFan && activeMarketPrediction && (
+                  <p className="helper-copy">
+                    Your {activeMarketPrediction.selection || activeMarketPrediction.bucket} call is already locked for this market.
+                  </p>
+                )}
                 {predictionMessage && <p className="success-copy" role="status">{predictionMessage}</p>}
                 {predictionError && <p className="inline-error" role="alert">{predictionError}</p>}
                 {prediction && (

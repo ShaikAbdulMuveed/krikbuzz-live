@@ -52,10 +52,10 @@ public static class PredictionMarketService
                 next is null,
                 ["0-5", "6-10", "11+"],
                 nextBattingTeam),
-            ScoreMarket(PredictionMarkets.Powerplay, "Powerplay", $"Predict {battingTeam}'s score after 6 overs from the current {currentRuns}.", innings, 6, legalBalls >= 36, DynamicRanges(currentRuns, legalBalls, 36, 55), battingTeam),
-            ScoreMarket(PredictionMarkets.TenOvers, "At 10 overs", $"Predict {battingTeam}'s score at 10 overs from the current {currentRuns}.", innings, 10, legalBalls >= 60, DynamicRanges(currentRuns, legalBalls, 60, 85), battingTeam),
-            ScoreMarket(PredictionMarkets.FifteenOvers, "At 15 overs", $"Predict {battingTeam}'s score at 15 overs from the current {currentRuns}.", innings, 15, legalBalls >= 90, DynamicRanges(currentRuns, legalBalls, 90, 130), battingTeam),
-            ScoreMarket(PredictionMarkets.InningsTotal, "Innings total", $"Predict {battingTeam}'s final total from the current {currentRuns}.", innings, 20, legalBalls >= 120, DynamicRanges(currentRuns, legalBalls, 120, 175), battingTeam),
+            ScoreMarket(PredictionMarkets.Powerplay, "Powerplay", $"Predict {battingTeam}'s score after 6 overs from the current {currentRuns}.", innings, 6, HasTargetOverStarted(legalBalls, 6), DynamicRanges(currentRuns, legalBalls, 36, 55), battingTeam),
+            ScoreMarket(PredictionMarkets.TenOvers, "At 10 overs", $"Predict {battingTeam}'s score at 10 overs from the current {currentRuns}.", innings, 10, HasTargetOverStarted(legalBalls, 10), DynamicRanges(currentRuns, legalBalls, 60, 85), battingTeam),
+            ScoreMarket(PredictionMarkets.FifteenOvers, "At 15 overs", $"Predict {battingTeam}'s score at 15 overs from the current {currentRuns}.", innings, 15, HasTargetOverStarted(legalBalls, 15), DynamicRanges(currentRuns, legalBalls, 90, 130), battingTeam),
+            ScoreMarket(PredictionMarkets.InningsTotal, "Innings total", $"Predict {battingTeam}'s final total from the current {currentRuns}.", innings, 20, HasTargetOverStarted(legalBalls, 20), DynamicRanges(currentRuns, legalBalls, 120, 175), battingTeam),
             new(PredictionMarkets.Winner, "Match winner", $"Who wins {fixtureLabel}? Locks after the powerplay.", inningsStart, 1, legalBalls >= 36, teams.Select(Option).ToList(), fixtureLabel),
             new(PredictionMarkets.TopBatter, "Top batter", $"Who finishes as {battingTeam}'s top batter? Locks after the powerplay.", innings, 1, legalBalls >= 36, batting.Select(Option).ToList(), battingTeam),
             new(PredictionMarkets.TopBowler, "Top bowler", $"Who takes the most wickets for {bowlingTeam}? Locks after the powerplay.", innings, 1, legalBalls >= 36, bowling.Select(Option).Take(5).ToList(), bowlingTeam)
@@ -71,6 +71,9 @@ public static class PredictionMarketService
             or PredictionMarkets.Winner
             or PredictionMarkets.TopBatter
             or PredictionMarkets.TopBowler;
+
+    public static bool HasTargetOverStarted(int legalBalls, int targetOver) =>
+        legalBalls >= (targetOver - 1) * 6;
 
     private static PredictionMarketDefinition ScoreMarket(
         string id,
