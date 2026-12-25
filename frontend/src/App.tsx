@@ -917,7 +917,7 @@ function App() {
       over: `${ball.over}.${ball.ball}`,
     })
     if (alertTimerRef.current !== null) window.clearTimeout(alertTimerRef.current)
-    alertTimerRef.current = window.setTimeout(() => setLiveAlert(null), 5000)
+    alertTimerRef.current = window.setTimeout(() => setLiveAlert(null), 5400)
     playAlertSound(kind)
     announceLiveAlert(ball, kind)
     navigator.vibrate?.(kind === 'wicket' ? [120, 70, 180] : [90, 50, 90])
