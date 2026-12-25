@@ -44,6 +44,12 @@ public sealed class InningsSummaryService(
                 break;
             }
         }
+        foreach (var key in SummaryCache.Keys.Where(key =>
+                     key.MatchId == matchId
+                     && key.Innings < latest.Innings - 2))
+        {
+            SummaryCache.TryRemove(key, out _);
+        }
         return summaries;
     }
 
