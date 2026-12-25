@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import {
   API_BASE,
   WS_BASE,
@@ -24,11 +24,18 @@ import './App.css'
 type LoadState = 'loading' | 'ready' | 'error'
 type ConnectionState = 'connecting' | 'connected' | 'reconnecting'
 type PredictionBucket = '0-5' | '6-10' | '11+'
+type DeliveryPace = 'fast' | 'cinematic'
 type MatchAlert = {
   kind: 'wicket' | 'boundary'
   headline: string
   message: string
   over: string
+}
+type DeliveryStage = {
+  label: string
+  detail: string
+  kind: 'flight' | 'reaction' | 'reset' | 'ready' | 'wicket'
+  progress: number
 }
 
 const recentBallLimit = 24
@@ -330,6 +337,123 @@ function formatDismissalType(value: string): string {
   }
 }
 
+function getDeliveryStage(ball: Ball, elapsed: number, durationMs: number): DeliveryStage {
+  const progress = Math.min(1, Math.max(0, elapsed / durationMs))
+  const stageElapsed = progress * 2800
+  if (ball.wicket) {
+    if (stageElapsed < 850) {
+      return {
+        label: 'Appeal building',
+        detail: `${ball.bowlerName} appeals for ${formatDismissalType(ball.dismissalType ?? 'wicket')}`,
+        kind: 'wicket',
+        progress,
+      }
+    }
+    if (stageElapsed < 1700) {
+      return {
+        label: 'Wicket confirmed',
+        detail: `${ball.dismissedBatterName ?? ball.batterName} has to go`,
+        kind: 'reaction',
+        progress,
+      }
+    }
+    if (stageElapsed < 2450) {
+      return {
+        label: 'Batting change',
+        detail: 'The next batter is walking in',
+        kind: 'reset',
+        progress,
+      }
+    }
+  } else if (ball.batterRuns === 6) {
+    if (stageElapsed < 700) {
+      return {
+        label: 'Ball in the air',
+        detail: `${ball.batterName} launches it high`,
+        kind: 'flight',
+        progress,
+      }
+    }
+    if (stageElapsed < 1500) {
+      return {
+        label: 'Clears the rope',
+        detail: 'Six! The crowd is up',
+        kind: 'reaction',
+        progress,
+      }
+    }
+    if (stageElapsed < 2300) {
+      return {
+        label: 'Ball retrieved',
+        detail: 'Fielder brings the ball back',
+        kind: 'reset',
+        progress,
+      }
+    }
+  } else if (ball.batterRuns === 4) {
+    if (stageElapsed < 650) {
+      return {
+        label: 'Racing to the rope',
+        detail: `${ball.batterName} finds the gap`,
+        kind: 'flight',
+        progress,
+      }
+    }
+    if (stageElapsed < 1450) {
+      return {
+        label: 'Four signalled',
+        detail: 'The fielder cannot cut it off',
+        kind: 'reaction',
+        progress,
+      }
+    }
+    if (stageElapsed < 2300) {
+      return {
+        label: 'Field resetting',
+        detail: 'Ball coming back to the bowler',
+        kind: 'reset',
+        progress,
+      }
+    }
+  } else {
+    if (stageElapsed < 750) {
+      return {
+        label: ball.totalRuns === 0 ? 'Ball defended' : 'Batters running',
+        detail: ball.totalRuns === 0
+          ? `${ball.batterName} plays it to the fielder`
+          : `${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'} in motion`,
+        kind: 'flight',
+        progress,
+      }
+    }
+    if (stageElapsed < 1600) {
+      return {
+        label: ball.totalRuns === 0 ? 'Fielded cleanly' : 'Runs completed',
+        detail: ball.totalRuns === 0
+          ? `${ball.bowlerName} receives the ball`
+          : 'The batters are safely home',
+        kind: 'reaction',
+        progress,
+      }
+    }
+    if (stageElapsed < 2350) {
+      return {
+        label: 'Bowler walking back',
+        detail: 'Field setting for the next ball',
+        kind: 'reset',
+        progress,
+      }
+    }
+  }
+
+  return {
+    label: 'Next delivery ready',
+    detail: `${ball.bowlerName} is at the top of the mark`,
+    kind: 'ready',
+    progress,
+  }
+}
+
 function formatBallOutcome(ball: Ball): string {
   if (ball.wicket) {
     return ball.dismissalType
@@ -482,6 +606,9 @@ function App() {
   const [answerSpeaking, setAnswerSpeaking] = useState(false)
   const speechSupported = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window
   const [showStickyScorebar, setShowStickyScorebar] = useState(false)
+  const [deliveryPace, setDeliveryPace] = useState<DeliveryPace>('fast')
+  const [deliveryBeat, setDeliveryBeat] = useState<{ seq: number; startedAt: number } | null>(null)
+  const [deliveryClock, setDeliveryClock] = useState(() => performance.now())
   const lastSeqRef = useRef(0)
   const scoredSeqRef = useRef(0)
   const pendingCommentariesRef = useRef(new Map<number, { commentary: string; source: 'ai' | 'template' }>())
@@ -506,6 +633,8 @@ function App() {
   const lastCompletedOver = match?.lastCompletedOver ?? null
   const isFan = auth?.user.role === 'fan'
   const activeMarket = predictionMarkets.find((market) => market.id === activeMarketId)
+  const activeMatchId = deliveryPace === 'cinematic' ? 'demo-cinematic' : 'demo'
+  const deliveryStageDuration = deliveryPace === 'cinematic' ? 18000 : 2800
   const isAdmin = auth?.user.role === 'admin'
   const battingTeam = match
     ? (match.scorecard.innings % 2 === 1 ? match.homeTeam : match.awayTeam)
@@ -513,6 +642,17 @@ function App() {
   const bowlingTeam = match
     ? (match.scorecard.innings % 2 === 1 ? match.awayTeam : match.homeTeam)
     : ''
+  const deliveryStage = latestBall && deliveryBeat?.seq === latestBall.seq
+    ? getDeliveryStage(latestBall, deliveryClock - deliveryBeat.startedAt, deliveryStageDuration)
+    : latestBall
+      ? getDeliveryStage(latestBall, deliveryStageDuration, deliveryStageDuration)
+      : null
+
+  useEffect(() => {
+    if (!deliveryBeat) return
+    const interval = window.setInterval(() => setDeliveryClock(performance.now()), 100)
+    return () => window.clearInterval(interval)
+  }, [deliveryBeat])
   useEffect(() => {
     matchAlertsEnabledRef.current = matchAlertsEnabled
   }, [matchAlertsEnabled])
@@ -629,15 +769,16 @@ function App() {
     async function loadMatchCentre() {
       setLoadState('loading')
       setLoadError('')
+      setMatch(null)
       try {
         const [matches, recent, chatHistory] = await Promise.all([
           apiRequest<Match[]>('/api/matches'),
-          apiRequest<{ balls: Ball[] }>(`/api/matches/demo/balls/recent?limit=${recentBallLimit}`),
-          apiRequest<ChatMessage[]>('/api/matches/demo/chat?limit=50'),
+          apiRequest<{ balls: Ball[] }>(`/api/matches/${activeMatchId}/balls/recent?limit=${recentBallLimit}`),
+          apiRequest<ChatMessage[]>(`/api/matches/${activeMatchId}/chat?limit=50`),
         ])
-        const demoMatch = matches.find((item) => item.id === 'demo')
+        const demoMatch = matches.find((item) => item.id === activeMatchId)
         if (!demoMatch) {
-          throw new Error('The demo match is not available yet.')
+          throw new Error('The selected demo match is not available yet.')
         }
 
         const orderedBalls = [...recent.balls].sort((left, right) => left.seq - right.seq)
@@ -660,6 +801,12 @@ function App() {
         setBalls(orderedBalls)
         setChatMessages(chatHistory)
         setMatch({ ...loadedMatch, lastSeq: latestSequence })
+        const lastBall = orderedBalls[orderedBalls.length - 1]
+        if (lastBall) {
+          const startedAt = performance.now()
+          setDeliveryBeat({ seq: lastBall.seq, startedAt })
+          setDeliveryClock(startedAt)
+        }
         setLoadState('ready')
       } catch (error) {
         if (!active) return
@@ -672,7 +819,7 @@ function App() {
     return () => {
       active = false
     }
-  }, [])
+  }, [activeMatchId])
 
   useEffect(() => {
     if (!matchId) return
@@ -717,6 +864,9 @@ function App() {
           if (message.seq > scoredSeqRef.current) {
             notifyLiveBall(message)
             scoredSeqRef.current = message.seq
+            const startedAt = performance.now()
+            setDeliveryBeat({ seq: message.seq, startedAt })
+            setDeliveryClock(startedAt)
           }
           setMatch((current) => {
             if (!current) return current
@@ -1795,17 +1945,41 @@ function App() {
               <div className="hero-glow hero-glow-two" aria-hidden="true" />
               <div className="hero-topline">
                 <span className="live-tag"><span className="live-dot" /> LIVE</span>
-                <span className="match-label">KRIKBUZZ T20 DEMO · {match.id.toUpperCase()}</span>
+                <span className="match-label">
+                  KRIKBUZZ T20 DEMO · {deliveryPace === 'cinematic' ? 'CINEMATIC 15–25S' : 'FAST 2.8S'}
+                </span>
                 <span className={`connection-pill connection-${connection}`}>
                   <span className="connection-dot" />
                   {connection === 'connected' ? 'Live updates on' : connection === 'connecting' ? 'Connecting' : 'Reconnecting'}
                 </span>
+                <div className="pace-switcher" role="group" aria-label="Delivery pace">
+                  <button
+                    type="button"
+                    className={deliveryPace === 'fast' ? 'pace-active' : ''}
+                    aria-pressed={deliveryPace === 'fast'}
+                    onClick={() => setDeliveryPace('fast')}
+                  >
+                    Fast
+                  </button>
+                  <button
+                    type="button"
+                    className={deliveryPace === 'cinematic' ? 'pace-active' : ''}
+                    aria-pressed={deliveryPace === 'cinematic'}
+                    onClick={() => setDeliveryPace('cinematic')}
+                  >
+                    Cinematic
+                  </button>
+                </div>
               </div>
               <div className="hero-content">
                 <div className="match-title">
                   <p className="eyebrow">THE MATCH CENTRE</p>
                   <h1 id="match-heading">{match.homeTeam}<span> vs </span>{match.awayTeam}</h1>
-                  <p className="hero-subtitle">A T20 demo match, live ball by ball.</p>
+                  <p className="hero-subtitle">
+                    {deliveryPace === 'cinematic'
+                      ? 'A realistic 15–25 second delivery cycle, live from a separate demo match.'
+                      : 'A fast 2.8-second evaluator demo, live ball by ball.'}
+                  </p>
                 </div>
                 <div className="scoreboard" ref={scorecardRef}>
                   <div className="score-team">
@@ -1932,6 +2106,33 @@ function App() {
                             <div><strong>{match.currentBowler.overs}</strong><span>OVERS</span></div>
                             <div><strong>{match.currentBowler.runsConceded}</strong><span>CONCEDED</span></div>
                             <div><strong>{match.currentBowler.wickets}</strong><span>WICKETS</span></div>
+                          </div>
+                        )}
+                        {deliveryStage && (
+                          <div
+                            className={`delivery-rhythm rhythm-${deliveryStage.kind}`}
+                            style={{ '--delivery-duration': `${deliveryStageDuration}ms` } as CSSProperties}
+                            aria-live="polite"
+                            aria-label={`${deliveryStage.label}. ${deliveryStage.detail}`}
+                          >
+                            <div className="delivery-rhythm-copy">
+                              <span className="delivery-rhythm-dot" aria-hidden="true" />
+                              <div>
+                                <span>LIVE DELIVERY RHYTHM</span>
+                                <strong>{deliveryStage.label}</strong>
+                                <small>{deliveryStage.detail}</small>
+                              </div>
+                              <span className="delivery-rhythm-time">{latestBall?.over}.{latestBall?.ball}</span>
+                            </div>
+                            <div className="delivery-rhythm-pitch" aria-hidden="true">
+                              <span className="rhythm-bowler" />
+                              <span className="rhythm-ball" />
+                              <span className="rhythm-batter" />
+                              <span
+                                className="delivery-rhythm-progress"
+                                style={{ width: `${deliveryStage.progress * 100}%` }}
+                              />
+                            </div>
                           </div>
                         )}
                         {currentOver && (
@@ -2746,7 +2947,11 @@ function App() {
           <span className="brand-mark" aria-hidden="true">K</span>
           <span className="brand-name">krikbuzz<span>live</span></span>
         </a>
-        <span>Made for every ball. T20 demo powered by the Krikbuzz simulator.</span>
+        <span>
+          Made for every ball. {deliveryPace === 'cinematic'
+            ? 'Cinematic demo: 15–25 seconds between deliveries.'
+            : 'Fast demo: 2.8 seconds between deliveries.'}
+        </span>
         <a href={`${API_BASE}/api/health`} target="_blank" rel="noreferrer">API status</a>
       </footer>
     </div>
