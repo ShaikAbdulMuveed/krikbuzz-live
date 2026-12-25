@@ -46,7 +46,9 @@ public sealed class AiCommentaryGenerator(
         });
         var content = await aiClient.CompleteAsync(
             AiFeature.Commentary,
-            configuration["AI:CommentaryModel"] ?? string.Empty,
+            configuration["AI:Commentary:Model"]
+                ?? configuration["AI:CommentaryModel"]
+                ?? string.Empty,
             SystemPrompt,
             JsonSerializer.Serialize(new { deliveries }, JsonOptions),
             jsonMode: true,
