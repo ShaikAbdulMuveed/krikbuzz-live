@@ -2155,9 +2155,14 @@ main {
 }
 
 .ask-heading {
+  position: sticky;
+  z-index: 4;
+  top: 0;
   display: flex;
   align-items: center;
   gap: 11px;
+  padding-bottom: 6px;
+  background: #fff;
 }
 
 .ask-spark {
@@ -2712,16 +2717,33 @@ a:focus-visible {
   z-index: 80;
   inset: 0;
   display: grid;
-  overflow-y: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
   place-items: center;
   padding: 24px;
   background: rgb(15 29 19 / 64%);
   backdrop-filter: blur(8px);
 }
 
+.modal-header {
+  padding-right: 50px;
+}
+
+.modal-header .modal-close {
+  width: 40px;
+  height: 40px;
+}
+
 .auth-modal {
   position: relative;
   width: min(430px, 100%);
+  display: flex;
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
   padding: 32px;
   border: 1px solid rgb(255 255 255 / 55%);
   border-radius: 24px;
@@ -2760,12 +2782,12 @@ a:focus-visible {
 }
 
 .modal-close {
-  position: absolute;
-  top: 18px;
-  right: 18px;
+  position: relative;
   display: grid;
   width: 34px;
   height: 34px;
+  flex: 0 0 auto;
+  margin: 0;
   place-items: center;
   border: 1px solid #e2e9df;
   border-radius: 50%;
@@ -2774,6 +2796,33 @@ a:focus-visible {
   cursor: pointer;
   font: inherit;
   font-size: 21px;
+  z-index: 3;
+}
+
+.modal-header {
+  position: relative;
+  flex: 0 0 auto;
+  padding-right: 44px;
+}
+
+.modal-header .modal-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.modal-scroll {
+  min-height: 0;
+  margin-right: -8px;
+  padding-right: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.auth-modal-header .auth-modal-copy {
+  margin-bottom: 10px;
 }
 
 .auth-modal-form {
@@ -2813,8 +2862,12 @@ a:focus-visible {
 .settings-modal {
   position: relative;
   width: min(520px, 100%);
+  display: flex;
   max-height: calc(100vh - 40px);
-  overflow-y: auto;
+  max-height: calc(100dvh - 40px);
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
   padding: 30px;
   border: 1px solid #e2e9df;
   border-radius: 24px;
@@ -2901,8 +2954,12 @@ a:focus-visible {
 .predictions-modal {
   position: relative;
   width: min(680px, 100%);
+  display: flex;
   max-height: calc(100vh - 40px);
-  overflow-y: auto;
+  max-height: calc(100dvh - 40px);
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
   padding: 30px;
   border: 1px solid #dfe8da;
   border-radius: 24px;
@@ -2926,6 +2983,10 @@ a:focus-visible {
   overflow-x: auto;
   border-radius: 12px;
   background: #f1f5ee;
+}
+
+.fan-hub-header .fan-hub-tabs {
+  margin-bottom: 10px;
 }
 
 .fan-hub-tab {
@@ -3751,11 +3812,13 @@ a:focus-visible {
 
   .settings-modal {
     max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
     padding: 25px 20px;
   }
 
   .predictions-modal {
     max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
     padding: 25px 18px;
   }
 
@@ -3783,10 +3846,15 @@ a:focus-visible {
 
   .modal-backdrop {
     align-items: end;
-    padding: 12px;
+    padding:
+      max(12px, env(safe-area-inset-top, 0px))
+      12px
+      max(12px, env(safe-area-inset-bottom, 0px));
   }
 
   .auth-modal {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
     padding: 26px 20px calc(22px + env(safe-area-inset-bottom, 0px));
     border-radius: 22px 22px 18px 18px;
   }

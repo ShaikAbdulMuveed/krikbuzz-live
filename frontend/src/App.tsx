@@ -863,6 +863,7 @@ function App() {
       if (event.key === 'Escape') {
         setSettingsOpen(false)
         setResetOpen(false)
+        setPredictionsOpen(false)
       }
     }
     window.addEventListener('keydown', closeSettings)
@@ -2953,29 +2954,32 @@ function App() {
           if (event.target === event.currentTarget) setPredictionsOpen(false)
         }}>
           <section className="predictions-modal" role="dialog" aria-modal="true" aria-labelledby="prediction-history-heading">
-            <button className="modal-close" type="button" aria-label="Close my predictions" onClick={() => setPredictionsOpen(false)}>×</button>
-            <p className="eyebrow">YOUR MATCH, YOUR CROWD, YOUR CALLS</p>
-            <h2 id="prediction-history-heading">My fan hub</h2>
-            <p className="auth-modal-copy">Your form, match memories, crowd pulse, and settled prediction cards.</p>
-            <div className="fan-hub-tabs" role="tablist" aria-label="Fan hub sections">
-              {([
-                ['overview', 'Overview'],
-                ['calls', 'My calls'],
-                ['pulse', 'Crowd pulse'],
-                ['innings', 'Highlights'],
-              ] as const).map(([id, label]) => (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={fanHubTab === id}
-                  className={fanHubTab === id ? 'fan-hub-tab active' : 'fan-hub-tab'}
-                  onClick={() => setFanHubTab(id)}
-                  key={id}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="modal-header fan-hub-header">
+              <button className="modal-close" type="button" aria-label="Close my predictions" onClick={() => setPredictionsOpen(false)}>×</button>
+              <p className="eyebrow">YOUR MATCH, YOUR CROWD, YOUR CALLS</p>
+              <h2 id="prediction-history-heading">My fan hub</h2>
+              <p className="auth-modal-copy">Your form, match memories, crowd pulse, and settled prediction cards.</p>
+              <div className="fan-hub-tabs" role="tablist" aria-label="Fan hub sections">
+                {([
+                  ['overview', 'Overview'],
+                  ['calls', 'My calls'],
+                  ['pulse', 'Crowd pulse'],
+                  ['innings', 'Highlights'],
+                ] as const).map(([id, label]) => (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={fanHubTab === id}
+                    className={fanHubTab === id ? 'fan-hub-tab active' : 'fan-hub-tab'}
+                    onClick={() => setFanHubTab(id)}
+                    key={id}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
+            <div className="modal-scroll">
             {fanHubMessage && <p className="success-copy" role="status">{fanHubMessage}</p>}
             {fanHubTab === 'overview' && fanStats && (
               <div className="fan-overview">
@@ -3097,6 +3101,7 @@ function App() {
             )}
               </>
             )}
+            </div>
           </section>
         </div>
       )}
@@ -3105,10 +3110,13 @@ function App() {
           if (event.target === event.currentTarget) setSettingsOpen(false)
         }}>
           <section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
-            <button className="modal-close" type="button" aria-label="Close account settings" onClick={() => setSettingsOpen(false)}>×</button>
-            <p className="eyebrow">YOUR KRIKBUZZ ACCOUNT</p>
-            <h2 id="settings-heading">Account settings</h2>
-            <p className="auth-modal-copy">Manage how your profile appears to other cricket fans.</p>
+            <div className="modal-header">
+              <button className="modal-close" type="button" aria-label="Close account settings" onClick={() => setSettingsOpen(false)}>×</button>
+              <p className="eyebrow">YOUR KRIKBUZZ ACCOUNT</p>
+              <h2 id="settings-heading">Account settings</h2>
+              <p className="auth-modal-copy">Manage how your profile appears to other cricket fans.</p>
+            </div>
+            <div className="modal-scroll">
             <form className="settings-form" onSubmit={saveProfile}>
               <div className="settings-section-heading">
                 <strong>Profile</strong>
@@ -3179,6 +3187,7 @@ function App() {
             </form>
             {profileError && <p className="inline-error" role="alert">{profileError}</p>}
             {profileMessage && <p className="success-copy" role="status">{profileMessage}</p>}
+            </div>
           </section>
         </div>
       )}
@@ -3198,24 +3207,27 @@ function App() {
             aria-labelledby="auth-modal-heading"
             onKeyDown={handleAuthDialogKeyDown}
           >
-            <button
-              className="modal-close"
-              type="button"
-              aria-label="Close sign in"
-              onClick={() => setAuthOpen(false)}
-            >
-              ×
-            </button>
-            <span className="auth-modal-mark" aria-hidden="true">K</span>
-            <p className="eyebrow">JOIN KRIKBUZZ LIVE</p>
-            <h2 id="auth-modal-heading">{signupPending ? 'Verify your email' : authMode === 'signup' ? 'Create your fan account' : 'Welcome back, cricket fan'}</h2>
-            <p className="auth-modal-copy">
-              {signupPending
-                ? `We sent a six-digit code to ${signupPending.user.email}. Verify it to activate your fan account.`
-                : authMode === 'signup'
-                ? 'Predict the next over, join chat and follow the live match.'
-                : 'Sign in to make predictions and join the conversation.'}
-            </p>
+            <div className="modal-header auth-modal-header">
+              <button
+                className="modal-close"
+                type="button"
+                aria-label="Close sign in"
+                onClick={() => setAuthOpen(false)}
+              >
+                ×
+              </button>
+              <span className="auth-modal-mark" aria-hidden="true">K</span>
+              <p className="eyebrow">JOIN KRIKBUZZ LIVE</p>
+              <h2 id="auth-modal-heading">{signupPending ? 'Verify your email' : authMode === 'signup' ? 'Create your fan account' : 'Welcome back, cricket fan'}</h2>
+              <p className="auth-modal-copy">
+                {signupPending
+                  ? `We sent a six-digit code to ${signupPending.user.email}. Verify it to activate your fan account.`
+                  : authMode === 'signup'
+                  ? 'Predict the next over, join chat and follow the live match.'
+                  : 'Sign in to make predictions and join the conversation.'}
+              </p>
+            </div>
+            <div className="modal-scroll">
             {!signupPending && <div className="auth-tabs" role="group" aria-label="Account action">
               <button
                 className={authMode === 'login' ? 'auth-tab active-tab' : 'auth-tab'}
@@ -3348,6 +3360,7 @@ function App() {
               </button>
             )}
             <p className="auth-trust-copy">Secure password storage · Fan role by default</p>
+            </div>
           </div>
         </div>
       )}
@@ -3356,10 +3369,13 @@ function App() {
           if (event.target === event.currentTarget) setResetOpen(false)
         }}>
           <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="reset-heading">
-            <button className="modal-close" type="button" aria-label="Close password reset" onClick={() => setResetOpen(false)}>×</button>
-            <p className="eyebrow">SECURE ACCOUNT RECOVERY</p>
-            <h2 id="reset-heading">{resetCodeSent ? 'Enter your reset code' : 'Reset your password'}</h2>
-            <p className="auth-modal-copy">{resetCodeSent ? 'Enter the six-digit code from your email and choose a new password.' : 'We will email a short-lived six-digit code to your account address.'}</p>
+            <div className="modal-header">
+              <button className="modal-close" type="button" aria-label="Close password reset" onClick={() => setResetOpen(false)}>×</button>
+              <p className="eyebrow">SECURE ACCOUNT RECOVERY</p>
+              <h2 id="reset-heading">{resetCodeSent ? 'Enter your reset code' : 'Reset your password'}</h2>
+              <p className="auth-modal-copy">{resetCodeSent ? 'Enter the six-digit code from your email and choose a new password.' : 'We will email a short-lived six-digit code to your account address.'}</p>
+            </div>
+            <div className="modal-scroll">
             {!resetCodeSent ? (
               <form className="auth-form" onSubmit={requestPasswordReset}>
                 <label>Email<input type="email" value={resetEmail} onChange={(event) => setResetEmail(event.target.value)} autoComplete="email" required /></label>
@@ -3374,6 +3390,7 @@ function App() {
             )}
             {resetError && <p className="inline-error" role="alert">{resetError}</p>}
             {resetMessage && <p className="success-copy" role="status">{resetMessage}</p>}
+            </div>
           </section>
         </div>
       )}
