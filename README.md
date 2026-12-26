@@ -150,11 +150,24 @@ The API test project covers scorecards, prediction scoring, fan-out, grounded qu
 
 Public fan spectatorship is intentional: display names, points, and moderated chat are readable without login, while internal user IDs stay private. Chat and prediction writes require a verified fan account. An authenticated leaderboard request privately marks the current user's row without exposing that marker in anonymous or WebSocket payloads.
 
-## Test logins
+### Test Logins
 
-- **Fan:** sign up through `POST /api/auth/signup`; public signup always assigns the `fan` role.
-- **Local admin:** configured through `BootstrapAdmin:Email` and `BootstrapAdmin:Password` user-secrets. No password is stored in this repository.
-- **Live demo admin:** provisioned from Render secrets. Credentials are private and are not documented here.
+#### Demo Fan Account
+
+Live URL: https://krikbuzz-live-ajc0.onrender.com
+
+Username: TestUser
+Password: 12345678
+Role: Fan
+
+Evaluators can use these credentials to log in
+without creating a new account.
+
+Alternatively, evaluators can sign up using
+their own email and complete OTP verification.
+
+Note: This is a public demo account with no
+administrative privileges or sensitive data.
 
 ## Validation log
 
